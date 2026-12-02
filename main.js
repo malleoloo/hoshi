@@ -1,4 +1,19 @@
 document.addEventListener('DOMContentLoaded', () => {
+  // DISABILITA TASTO DESTRO E F12 / ISPEZIONA
+  document.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (
+      e.key === 'F12' ||
+      (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J' || e.key === 'C')) ||
+      (e.ctrlKey && e.key === 'U')
+    ) {
+      e.preventDefault();
+    }
+  });
+
   // Gestione finestra personalizzata (Tauri)
   if (window.__TAURI__ && window.__TAURI__.window) {
     const { getCurrentWindow } = window.__TAURI__.window;
@@ -172,10 +187,9 @@ document.addEventListener('DOMContentLoaded', () => {
         let imgStyle = '';
         let textContent = pl.name;
 
-        // Se l'utente ha caricato un'immagine personalizzata (salvata come URL o Base64)
         if (pl.image_url) {
           imgStyle = `background-image: url('${pl.image_url}');`;
-          textContent = ''; // Nasconde il testo centrale se c'è l'immagine di copertina
+          textContent = '';
         }
 
         card.innerHTML = `
@@ -220,7 +234,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         let imageUrl = null;
 
-        // Se è stata selezionata un'immagine, la convertiamo in Base64 per salvarla direttamente nel database
         if (newPlaylistImage && newPlaylistImage.files && newPlaylistImage.files[0]) {
           const file = newPlaylistImage.files[0];
           imageUrl = await new Promise((resolve) => {
