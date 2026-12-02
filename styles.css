@@ -225,7 +225,7 @@ body {
   font-size: 13px;
   cursor: pointer;
   text-align: center;
-  border: 1px dashed #ffa500;
+  border: 1px dashed #FFF7AB;
   transition: background 0.2s;
 }
 
@@ -311,7 +311,7 @@ body {
 
 /* PLAY BUTTON IN GIALLO/ARANCIONE ACCESO */
 .play-pause-btn {
-  background: #ffa500 !important;
+  background: #FFF7AB !important;
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -348,7 +348,7 @@ body {
 }
 
 .progress-bar:hover .progress {
-  background: #ffa500;
+  background: #FFF7AB;
 }
 
 .extra-controls {
@@ -392,7 +392,7 @@ body {
 }
 
 .auth-box h2 {
-  color: #ffa500;
+  color: #FFF7AB;
   font-size: 26px;
 }
 
@@ -414,11 +414,11 @@ body {
 }
 
 .auth-box input:focus {
-  border-color: #ffa500;
+  border-color: #FFF7AB;
 }
 
 .primary-btn {
-  background: #ffa500;
+  background: #FFF7AB;
   color: #000000;
   border: none;
   padding: 12px;
@@ -441,7 +441,7 @@ body {
 }
 
 .switch-auth a {
-  color: #ffa500;
+  color: #FFF7AB;
   font-weight: bold;
   text-decoration: none;
 }
