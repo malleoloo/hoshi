@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Candy Player</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="main.js" defer></script>
+  </head>
+  <body>
+    <div class="app-container">
+      <!-- SCHERMATA DI LOGIN / REGISTRAZIONE -->
+<div id="auth-screen" class="auth-overlay">
+  <div class="auth-box">
+    <h2>Candy! 🍥</h2>
+    <p id="auth-subtitle">Accedi per ascoltare la musica con gli amici</p>
+    
+    <input type="text" id="auth-username" placeholder="Nome utente (solo registrazione)" style="display: none;" />
+    <input type="email" id="auth-email" placeholder="La tua email" />
+    <input type="password" id="auth-password" placeholder="Password (min. 6 caratteri)" />
+    
+    <p id="auth-error" class="error-msg"></p>
+    
+    <button id="auth-submit-btn" class="primary-btn">Accedi</button>
+    
+    <p class="switch-auth">
+      <span id="switch-text">Non hai un account?</span>
+      <a href="#" id="switch-mode-btn">Registrati</a>
+    </p>
+  </div>
+</div>
+      <!-- BARRA SUPERIORE (Trascinabile per spostare la finestra) -->
+      <header class="top-bar" data-tauri-drag-region>
+        <div class="nav-arrows">
+          <button class="icon-circle"><img src="icons/indietro.png" alt="Indietro" /></button>
+          <button class="icon-circle"><img src="icons/avanti.png" alt="Avanti" /></button>
+        </div>
+
+        <div class="search-container">
+          <img src="icons/cerca.png" alt="Cerca" class="png-icon-small" />
+          <input type="text" placeholder="Cosa vuoi ascoltare?" />
+        </div>
+
+        <div class="top-right-group">
+          <div class="user-profile" id="user-profile-btn" title="Clicca per uscire">
+  <span id="display-username" class="username-label">Ospite</span>
+  <img src="icons/profilo.png" alt="Profilo" class="avatar-img" />
+</div>
+      </header>
+
+      <!-- CORPO CENTRALE -->
+      <div class="main-body">
+        <!-- SIDEBAR SINISTRA -->
+        <aside class="sidebar">
+          <button class="side-btn"><img src="icons/libreria.png" alt="Libreria" class="png-icon" /></button>
+          <button class="side-btn"><img src="icons/aggiungi.png" alt="Nuova playlist" class="png-icon" /></button>
+        </aside>
+
+        <!-- CONTENUTO PRINCIPALE (Senza barra di scorrimento) -->
+        <main class="content">
+          <div class="playlist-header">
+            <h1>Candy!</h1>
+          </div>
+
+          <section class="section">
+            <div class="section-title">
+              <h2>Playlist pubbliche</h2>
+              <span class="see-all">Mostra tutto</span>
+            </div>
+
+            <!-- CARDS DELLE PLAYLIST -->
+            <div class="cards-grid">
+              <div class="card">
+                <div class="card-img pink-bg-1">
+                  <span>I'M SO HOT</span>
+                </div>
+                <p class="card-title">spicy!</p>
+                <p class="card-subtitle">Di Candy!</p>
+              </div>
+
+              <div class="card">
+                <div class="card-img pink-bg-2">
+                  <span>electro party</span>
+                </div>
+                <p class="card-title">electro party</p>
+                <p class="card-subtitle">Di Candy!</p>
+              </div>
+
+              <div class="card">
+                <div class="card-img pink-bg-3">
+                  <span>dancing</span>
+                </div>
+                <p class="card-title">dancing</p>
+                <p class="card-subtitle">Di Candy!</p>
+              </div>
+
+              <div class="card">
+                <div class="card-img pink-bg-4">
+                  <span>calme</span>
+                </div>
+                <p class="card-title">calme</p>
+                <p class="card-subtitle">Di Candy!</p>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <!-- BARRA DI RIPRODUZIONE IN BASSO -->
+      <footer class="player-bar">
+        <div class="now-playing">
+          <div class="album-art"></div>
+          <div class="track-info">
+            <span class="track-name">Titolo Canzone</span>
+            <span class="artist-name">Nome Artista</span>
+          </div>
+          <button class="icon-btn"><img src="icons/cuore.png" alt="Preferiti" class="png-icon-small" /></button>
+        </div>
+
+        <div class="player-controls">
+          <div class="control-buttons">
+            <button><img src="icons/casuale.png" alt="Casuale" class="png-icon-small" /></button>
+            <button><img src="icons/precedente.png" alt="Precedente" class="png-icon-small" /></button>
+            <button class="play-pause-btn"><img src="icons/play.png" alt="Play" class="png-icon-small" /></button>
+            <button><img src="icons/successiva.png" alt="Successiva" class="png-icon-small" /></button>
+            <button><img src="icons/ripeti.png" alt="Ripeti" class="png-icon-small" /></button>
+          </div>
+          <div class="progress-bar-container">
+            <span class="time">1:16</span>
+            <div class="progress-bar">
+              <div class="progress"></div>
+            </div>
+            <span class="time">3:11</span>
+          </div>
+        </div>
+
+        <div class="extra-controls">
+          <button><img src="icons/coda.png" alt="Coda" class="png-icon-small" /></button>
+          <button><img src="icons/volume.png" alt="Volume" class="png-icon-small" /></button>
+        </div>
+      </footer>
+    </div>
+  </body>
+</html>
