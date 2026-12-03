@@ -1,7 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
   // DISABILITA TASTO DESTRO PREDEFINITO E F12
   document.addEventListener('contextmenu', (e) => {
-    // Permettiamo il nostro menu personalizzato solo se si clicca su una playlist
     if (!e.target.closest('.playlist-card')) {
       e.preventDefault();
     }
@@ -40,24 +39,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     // ---- IMPOSTAZIONI DELLA PILA ----
-    const WHEEL_INVERT = false;  // metti true se lo scorrimento ti sembra al contrario
-    const MAX_VISIBLE = 3;       // quante playlist si vedono sopra e sotto quella selezionata
-    const PEEK_RATIO = 0.16;     // quanto sporge ogni playlist coperta (in % della dimensione)
-    const SHRINK = 0.05;         // di quanto si rimpicciolisce ogni livello
-    const WHEEL_COOLDOWN = 120;  // ms tra uno scatto e l'altro
-    const ADD_SPACE = 66;        // spazio occupato dal tasto + sotto la pila (44px + 22px)
+    const WHEEL_INVERT = false;
+    const MAX_VISIBLE = 3;
+    const PEEK_RATIO = 0.16;
+    const SHRINK = 0.05;
+    const WHEEL_COOLDOWN = 120;
+    const ADD_SPACE = 66;
+    const STORAGE_BUCKET = 'music-files'; // Nome del bucket su Supabase
 
     let isRegisterMode = false;
     let currentUser = null;
     let playlistsData = [];
     let selectedIndex = 0;
-    let editingPlaylistId = null; // Per capire se stiamo creando o modificando
+    let editingPlaylistId = null;
     let cardElements = [];
 
     // ---- GESTIONE RIPRODUZIONE AUDIO ----
     let audioElement = new Audio();
     let isPlaying = false;
-    let playlistSongs = []; // Canzoni della playlist selezionata
+    let playlistSongs = [];
     let currentSongIndex = 0;
 
     const authScreen = document.getElementById('auth-screen');
@@ -95,8 +95,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const nextBtn = document.querySelector('.control-buttons button:nth-child(4)');
     const prevBtn = document.querySelector('.control-buttons button:nth-child(2)');
 
-    // Barra di ricerca globale
-    const searchInput = document.querySelector('.search-container input');
+    // Barra di ricerca globale e risultati
+    const searchInput = document.getElementById('search-input');
+    const searchResultsEl = document.getElementById('search-results');
 
     // Finestra di conferma / messaggio
     const confirmModal = document.getElementById('confirm-modal');
@@ -114,7 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let activeContextMenuPlaylistId = null;
 
     // =====================================================
-    // FINESTRA DI CONFERMA (al posto di confirm() e alert())
+    // FINESTRA DI CONFERMA
     // =====================================================
     function chiediConferma({
       titolo,
@@ -165,7 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // =====================================================
-    // BARRA LATERALE: HOME / PLAYLIST CON SFONDO ANIMATO
+    // BARRA LATERALE: HOME / PLAYLIST
     // =====================================================
     let currentView = 'home';
     let navHighlightBtn = navButtons.find(b => b.classList.contains('active')) || navButtons[0];
@@ -333,26 +334,144 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // =====================================================
-    // GESTIONE RICERCA GLOBALE CANZONI
+    // GESTIONE RICERCA GLOBALE (CON MENU A TENDINA)
     // =====================================================
+    function chiudiRisultatiRicerca() {
+      if (searchResultsEl) searchResultsEl.classList.remove('open');
+    }
+
+    function riproduciSingolaTraccia(song) {
+      audioElement.src = song.audio_url;
+      if (trackNameEl) trackNameEl.textContent = song.title;
+      if (artistNameEl) artistNameEl.textContent = song.artist || 'Cloud Storage';
+      audioElement.play();
+      isPlaying = true;
+    }
+
+    function mostraRisultatiRicerca(brani) {
+      if (!searchResultsEl) return;
+      searchResultsEl.innerHTML = '';
+
+      if (brani.length === 0) {
+        searchResultsEl.innerHTML = `<div class="search-empty">Nessuna canzone trovata</div>`;
+        searchResultsEl.classList.add('open');
+        return;
+      }
+
+      brani.forEach((brano) => {
+        const row = document.createElement('div');
+        row.className = 'search-result-item';
+
+        const info = document.createElement('div');
+        info.className = 'search-result-info';
+        info.title = 'Clicca per ascoltare subito';
+        info.innerHTML = `
+          <span class="search-result-title">${brano.title}</span>
+          <span class="search-result-artist">${brano.artist || 'Cloud Storage'}</span>
+        `;
+        info.addEventListener('click', () => {
+          riproduciSingolaTraccia(brano);
+          chiudiRisultatiRicerca();
+        });
+
+        const addBtn = document.createElement('button');
+        addBtn.className = 'search-add-btn';
+        addBtn.textContent = '+ Playlist';
+        addBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const playlistAttiva = playlistsData[selectedIndex];
+          if (!playlistAttiva) {
+            await mostraMessaggio('Nessuna playlist', 'Crea o seleziona prima una playlist!');
+            return;
+          }
+          await aggiungiCanzoneAllaPlaylist(
+            playlistAttiva.id,
+            brano.title,
+            brano.artist || 'Cloud Storage',
+            brano.audio_url
+          );
+          chiudiRisultatiRicerca();
+        });
+
+        row.appendChild(info);
+        row.appendChild(addBtn);
+        searchResultsEl.appendChild(row);
+      });
+
+      searchResultsEl.classList.add('open');
+    }
+
     if (searchInput) {
-      searchInput.addEventListener('input', async (e) => {
-        const query = e.target.value.trim();
-        if (query.length < 2) return;
+      let searchTimer = null;
 
-        const { data: results, error } = await supabase
-          .from('songs')
-          .select('*')
-          .or(`title.ilike.%${query}%,artist.ilike.%${query}%`);
+      searchInput.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        const query = searchInput.value.trim();
 
-        if (error) {
-          console.error('Errore durante la ricerca:', error);
+        if (query.length < 2) {
+          chiudiRisultatiRicerca();
           return;
         }
 
-        console.log('Risultati della ricerca:', results);
+        searchTimer = setTimeout(async () => {
+          const trovati = [];
+          const urlsVisti = new Set();
+
+          // 1. Cerca nella tabella 'songs'
+          const { data: dbSongs } = await supabase
+            .from('songs')
+            .select('*')
+            .or(`title.ilike.%${query}%,artist.ilike.%${query}%`);
+
+          if (dbSongs) {
+            dbSongs.forEach((s) => {
+              if (!urlsVisti.has(s.audio_url)) {
+                urlsVisti.add(s.audio_url);
+                trovati.push(s);
+              }
+            });
+          }
+
+          // 2. Cerca nel bucket Storage 'music-files'
+          const { data: bucketFiles } = await supabase.storage
+            .from(STORAGE_BUCKET)
+            .list('', { limit: 100, search: query });
+
+          if (bucketFiles) {
+            bucketFiles.forEach((file) => {
+              if (!file.name || file.name === '.emptyFolderPlaceholder') return;
+              const { data: pub } = supabase.storage
+                .from(STORAGE_BUCKET)
+                .getPublicUrl(file.name);
+
+              if (pub && pub.publicUrl && !urlsVisti.has(pub.publicUrl)) {
+                urlsVisti.add(pub.publicUrl);
+                const titoloPulito = file.name.replace(/\.[^/.]+$/, '');
+                trovati.push({
+                  title: titoloPulito,
+                  artist: 'Cloud Storage',
+                  audio_url: pub.publicUrl
+                });
+              }
+            });
+          }
+
+          mostraRisultatiRicerca(trovati);
+        }, 220);
+      });
+
+      searchInput.addEventListener('focus', () => {
+        if (searchInput.value.trim().length >= 2 && searchResultsEl.children.length > 0) {
+          searchResultsEl.classList.add('open');
+        }
       });
     }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.search-container')) {
+        chiudiRisultatiRicerca();
+      }
+    });
 
     async function aggiungiCanzoneAllaPlaylist(playlistId, songTitle, songArtist, audioUrl) {
       const { error } = await supabase
@@ -367,7 +486,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (error) {
         await mostraMessaggio('Errore', 'Impossibile aggiungere la canzone: ' + error.message);
       } else {
-        await mostraMessaggio('Successo!', 'Canzone aggiunta alla playlist!');
+        const nomePl = playlistsData[selectedIndex]?.name || 'playlist';
+        await mostraMessaggio('Aggiunta!', `"${songTitle}" aggiunta a ${nomePl}.`);
         caricaCanzoniPlaylist(playlistId);
       }
     }
@@ -412,10 +532,9 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // Play / Pausa
     if (playPauseBtn) {
       playPauseBtn.addEventListener('click', () => {
-        if (playlistSongs.length === 0) {
+        if (playlistSongs.length === 0 && !audioElement.src) {
           mostraMessaggio('Nessuna traccia', 'Questa playlist non ha ancora canzoni!');
           return;
         }
@@ -433,7 +552,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Traccia successiva
     if (nextBtn) {
       nextBtn.addEventListener('click', () => {
         if (playlistSongs.length === 0) return;
@@ -443,7 +561,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Traccia precedente
     if (prevBtn) {
       prevBtn.addEventListener('click', () => {
         if (playlistSongs.length === 0) return;
@@ -453,7 +570,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Aggiornamento barra di avanzamento e tempi
     audioElement.addEventListener('timeupdate', () => {
       if (audioElement.duration) {
         const progressPercent = (audioElement.currentTime / audioElement.duration) * 100;
@@ -464,7 +580,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    // Click sulla barra di avanzamento per saltare nel punto desiderato
     if (progressBarContainer) {
       progressBarContainer.addEventListener('click', (e) => {
         const width = progressBarContainer.clientWidth;
@@ -596,7 +711,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    // ---- MENU CONTESTUALE ----
     function apriMenuContestuale(x, y) {
       if (!contextMenu) return;
       const w = 156, h = 84;
@@ -720,6 +834,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (e.key === 'Escape') {
         chiudiModalPlaylist();
         chiudiMenuContestuale();
+        chiudiRisultatiRicerca();
       }
     });
 
