@@ -47,6 +47,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const ADD_SPACE = 66;
     const STORAGE_BUCKET = 'music-files'; // Nome del bucket su Supabase
 
+    // Layout telefono: playlist scorrevoli in orizzontale, highlight che sale/scende
+    const mobileMQ = window.matchMedia('(max-width: 768px)');
+    const isMobile = () => mobileMQ.matches;
+
     let isRegisterMode = false;
     let currentUser = null;
     let playlistsData = [];
@@ -84,16 +88,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const ctxEdit = document.getElementById('ctx-edit');
     const ctxDelete = document.getElementById('ctx-delete');
 
-    // Elementi Player in basso
-    const playPauseBtn = document.querySelector('.play-pause-btn');
-    const trackNameEl = document.querySelector('.track-name');
-    const artistNameEl = document.querySelector('.artist-name');
-    const progressBar = document.querySelector('.progress');
-    const progressBarContainer = document.querySelector('.progress-bar');
-    const timeCurrentEl = document.querySelectorAll('.time')[0];
-    const timeTotalEl = document.querySelectorAll('.time')[1];
-    const nextBtn = document.querySelector('.control-buttons button:nth-child(4)');
-    const prevBtn = document.querySelector('.control-buttons button:nth-child(2)');
+    // Elementi Player a vinile
+    const vinylPlayer = document.getElementById('vinyl-player');
+    const playPauseBtn = document.getElementById('vp-play');
+    const trackNameEl = document.getElementById('vp-title');
+    const artistNameEl = document.getElementById('vp-artist');
+    const timeCurrentEl = document.getElementById('vp-time-current');
+    const timeRemainingEl = document.getElementById('vp-time-remaining');
+    const nextBtn = document.getElementById('vp-next');
+    const prevBtn = document.getElementById('vp-prev');
+    const arcSvg = document.getElementById('vp-arc');
+    const arcFill = document.getElementById('vp-fill');
+    const arcThumb = document.getElementById('vp-thumb');
+    const arcHit = document.getElementById('vp-hit');
+    const ARC = { cx: 180, cy: 165, r: 160 }; // stessa geometria dell'SVG
 
     // Barra di ricerca globale e risultati
     const searchInput = document.getElementById('search-input');
@@ -181,9 +189,14 @@ document.addEventListener('DOMContentLoaded', () => {
       navHighlightBtn = btn;
     }
 
-    function fuoriSchermoX(btn) {
+    // Punto "fuori dallo schermo" da cui l'evidenza esce / rientra:
+    // su PC a sinistra, su telefono in alto.
+    function fuoriSchermo(btn) {
+      if (isMobile()) {
+        return `translate(0px, ${-(btn.offsetTop + btn.offsetHeight + 16)}px)`;
+      }
       const sb = sidebar.getBoundingClientRect();
-      return -(sb.left + btn.offsetLeft + btn.offsetWidth + 16);
+      return `translate(${-(sb.left + btn.offsetLeft + btn.offsetWidth + 16)}px, 0px)`;
     }
 
     function impostaVista(nome) {
@@ -203,17 +216,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
       navButtons.forEach(b => b.classList.remove('active'));
       navHighlight.style.transition = 'transform 0.22s cubic-bezier(0.4, 0, 1, 1)';
-      navHighlight.style.transform = `translateX(${fuoriSchermoX(navHighlightBtn)}px)`;
+      navHighlight.style.transform = fuoriSchermo(navHighlightBtn);
 
       navTimer = setTimeout(() => {
         navHighlight.style.transition = 'none';
         posizionaEvidenza(btn);
-        navHighlight.style.transform = `translateX(${fuoriSchermoX(btn)}px)`;
+        navHighlight.style.transform = fuoriSchermo(btn);
         void navHighlight.offsetWidth;
 
         btn.classList.add('active');
         navHighlight.style.transition = 'transform 0.38s cubic-bezier(0.22, 0.8, 0.3, 1)';
-        navHighlight.style.transform = 'translateX(0)';
+        navHighlight.style.transform = 'translate(0px, 0px)';
       }, 230);
     }
 
@@ -221,7 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function riposizionaEvidenza() {
       navHighlight.style.transition = 'none';
-      navHighlight.style.transform = 'translateX(0)';
+      navHighlight.style.transform = 'translate(0px, 0px)';
       posizionaEvidenza(navHighlightBtn);
     }
     riposizionaEvidenza();
@@ -334,7 +347,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // =====================================================
-    // GESTIONE RICERCA GLOBALE (CON MENU A TENDINA)
+    // GESTIONE RICERCA GLOBALE (CON CORRISPONDENZA PARZIALE)
     // =====================================================
     function chiudiRisultatiRicerca() {
       if (searchResultsEl) searchResultsEl.classList.remove('open');
@@ -377,20 +390,62 @@ document.addEventListener('DOMContentLoaded', () => {
         const addBtn = document.createElement('button');
         addBtn.className = 'search-add-btn';
         addBtn.textContent = '+ Playlist';
-        addBtn.addEventListener('click', async (e) => {
+        
+        addBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          const playlistAttiva = playlistsData[selectedIndex];
-          if (!playlistAttiva) {
-            await mostraMessaggio('Nessuna playlist', 'Crea o seleziona prima una playlist!');
+
+          // Rimuove eventuali altri selettori aperti in precedenza
+          document.querySelectorAll('.playlist-picker-dropdown').forEach(el => el.remove());
+
+          if (playlistsData.length === 0) {
+            mostraMessaggio('Nessuna playlist', 'Crea prima almeno una playlist!');
             return;
           }
-          await aggiungiCanzoneAllaPlaylist(
-            playlistAttiva.id,
-            brano.title,
-            brano.artist || 'Cloud Storage',
-            brano.audio_url
-          );
-          chiudiRisultatiRicerca();
+
+          // Calcola la posizione esatta del bottone "+ Playlist" sullo schermo
+          const btnRect = addBtn.getBoundingClientRect();
+
+          const picker = document.createElement('div');
+          picker.className = 'playlist-picker-dropdown';
+
+          // Posiziona il menu fluttuante fuori dai box, agganciato al bottone
+          picker.style.top = `${btnRect.bottom + 6}px`;
+          picker.style.left = `${Math.min(btnRect.right - 200, window.innerWidth - 210)}px`;
+
+          playlistsData.forEach((pl) => {
+            const plItem = document.createElement('div');
+            plItem.className = 'playlist-picker-item';
+            plItem.textContent = pl.name;
+
+            plItem.addEventListener('click', async (evt) => {
+              evt.stopPropagation();
+              picker.remove();
+              
+              await aggiungiCanzoneAllaPlaylist(
+                pl.id,
+                brano.title,
+                brano.artist || 'Cloud Storage',
+                brano.audio_url
+              );
+              chiudiRisultatiRicerca();
+            });
+
+            picker.appendChild(plItem);
+          });
+
+          // Appende il menu direttamente al body per evitare il taglio del riquadro
+          document.body.appendChild(picker);
+
+          // Chiude il menu se si clicca altrove sullo schermo
+          const chiudiPickerEsterno = (evt) => {
+            if (!picker.contains(evt.target) && evt.target !== addBtn) {
+              picker.remove();
+              document.removeEventListener('click', chiudiPickerEsterno);
+            }
+          };
+          setTimeout(() => {
+            document.addEventListener('click', chiudiPickerEsterno);
+          }, 10);
         });
 
         row.appendChild(info);
@@ -406,7 +461,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       searchInput.addEventListener('input', () => {
         clearTimeout(searchTimer);
-        const query = searchInput.value.trim();
+        const query = searchInput.value.trim().toLowerCase();
 
         if (query.length < 2) {
           chiudiRisultatiRicerca();
@@ -417,7 +472,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const trovati = [];
           const urlsVisti = new Set();
 
-          // 1. Cerca nella tabella 'songs'
+          // 1. Cerca nella tabella 'songs' (già flessibile con ilike)
           const { data: dbSongs } = await supabase
             .from('songs')
             .select('*')
@@ -432,26 +487,40 @@ document.addEventListener('DOMContentLoaded', () => {
             });
           }
 
-          // 2. Cerca nel bucket Storage 'music-files'
+          // 2. Preleva la lista completa dei file dal bucket e filtra ovunque nel nome
           const { data: bucketFiles } = await supabase.storage
             .from(STORAGE_BUCKET)
-            .list('', { limit: 100, search: query });
+            .list('', { limit: 200 });
 
           if (bucketFiles) {
             bucketFiles.forEach((file) => {
               if (!file.name || file.name === '.emptyFolderPlaceholder') return;
-              const { data: pub } = supabase.storage
-                .from(STORAGE_BUCKET)
-                .getPublicUrl(file.name);
+              
+              // Verifica se il nome del file contiene la query digitata (indipendentemente da dove si trova)
+              if (file.name.toLowerCase().includes(query)) {
+                const { data: pub } = supabase.storage
+                  .from(STORAGE_BUCKET)
+                  .getPublicUrl(file.name);
 
-              if (pub && pub.publicUrl && !urlsVisti.has(pub.publicUrl)) {
-                urlsVisti.add(pub.publicUrl);
-                const titoloPulito = file.name.replace(/\.[^/.]+$/, '');
-                trovati.push({
-                  title: titoloPulito,
-                  artist: 'Cloud Storage',
-                  audio_url: pub.publicUrl
-                });
+                if (pub && pub.publicUrl && !urlsVisti.has(pub.publicUrl)) {
+                  urlsVisti.add(pub.publicUrl);
+
+                  const nomeSenzaEstensione = file.name.replace(/\.[^/.]+$/, '');
+                  let artista = 'Cloud Storage';
+                  let titolo = nomeSenzaEstensione;
+
+                  if (nomeSenzaEstensione.includes(' - ')) {
+                    const parti = nomeSenzaEstensione.split(' - ');
+                    artista = parti[0].trim();
+                    titolo = parti.slice(1).join(' - ').trim();
+                  }
+
+                  trovati.push({
+                    title: titolo,
+                    artist: artista,
+                    audio_url: pub.publicUrl
+                  });
+                }
               }
             });
           }
@@ -472,25 +541,6 @@ document.addEventListener('DOMContentLoaded', () => {
         chiudiRisultatiRicerca();
       }
     });
-
-    async function aggiungiCanzoneAllaPlaylist(playlistId, songTitle, songArtist, audioUrl) {
-      const { error } = await supabase
-        .from('songs')
-        .insert([{
-          playlist_id: playlistId,
-          title: songTitle,
-          artist: songArtist,
-          audio_url: audioUrl
-        }]);
-
-      if (error) {
-        await mostraMessaggio('Errore', 'Impossibile aggiungere la canzone: ' + error.message);
-      } else {
-        const nomePl = playlistsData[selectedIndex]?.name || 'playlist';
-        await mostraMessaggio('Aggiunta!', `"${songTitle}" aggiunta a ${nomePl}.`);
-        caricaCanzoniPlaylist(playlistId);
-      }
-    }
 
     // =====================================================
     // GESTIONE RIPRODUZIONE AUDIO E CANZONI
@@ -570,25 +620,84 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    audioElement.addEventListener('timeupdate', () => {
-      if (audioElement.duration) {
-        const progressPercent = (audioElement.currentTime / audioElement.duration) * 100;
-        if (progressBar) progressBar.style.width = `${progressPercent}%`;
+    // Aggiorna arco, pallino e tempi. p = 0..1
+    function aggiornaProgresso(p, corrente = 0, durata = 0) {
+      p = Math.min(Math.max(p || 0, 0), 1);
+      if (arcFill) {
+        arcFill.style.strokeDasharray = `${p * 100} 200`;
+        arcFill.style.visibility = p <= 0.001 ? 'hidden' : 'visible';
+      }
+      if (arcThumb) {
+        const th = Math.PI * (1 - p);
+        arcThumb.setAttribute('cx', (ARC.cx + ARC.r * Math.cos(th)).toFixed(2));
+        arcThumb.setAttribute('cy', (ARC.cy - ARC.r * Math.sin(th)).toFixed(2));
+      }
+      if (timeCurrentEl) timeCurrentEl.textContent = formatoTempo(corrente);
+      if (timeRemainingEl) timeRemainingEl.textContent = '-' + formatoTempo(Math.max(0, durata - corrente));
+    }
 
-        if (timeCurrentEl) timeCurrentEl.textContent = formatoTempo(audioElement.currentTime);
-        if (timeTotalEl) timeTotalEl.textContent = formatoTempo(audioElement.duration);
+    let trascinandoArco = false;
+    let progressoTrascinato = 0;
+
+    audioElement.addEventListener('timeupdate', () => {
+      if (trascinandoArco) return;
+      const d = audioElement.duration;
+      if (d && isFinite(d)) {
+        aggiornaProgresso(audioElement.currentTime / d, audioElement.currentTime, d);
       }
     });
 
-    if (progressBarContainer) {
-      progressBarContainer.addEventListener('click', (e) => {
-        const width = progressBarContainer.clientWidth;
-        const clickX = e.offsetX;
-        const duration = audioElement.duration;
-        if (duration) {
-          audioElement.currentTime = (clickX / width) * duration;
-        }
+    audioElement.addEventListener('loadedmetadata', () => {
+      const d = audioElement.duration;
+      if (d && isFinite(d)) aggiornaProgresso(0, 0, d);
+    });
+
+    audioElement.addEventListener('emptied', () => aggiornaProgresso(0, 0, 0));
+
+    // Il disco gira solo mentre la canzone suona
+    function aggiornaUIRiproduzione() {
+      if (vinylPlayer) vinylPlayer.classList.toggle('playing', !audioElement.paused);
+    }
+    ['play', 'playing', 'pause', 'ended', 'emptied'].forEach((ev) =>
+      audioElement.addEventListener(ev, aggiornaUIRiproduzione)
+    );
+
+    // Trascinando il pallino sull'arco si cambia punto della canzone
+    function progressoDaEvento(e) {
+      const r = arcSvg.getBoundingClientRect();
+      const k = r.width / 360;
+      const x = (e.clientX - r.left) / k - ARC.cx;
+      const y = (e.clientY - r.top) / k - ARC.cy;
+      let th = Math.atan2(-y, x);
+      if (th < 0) th = x < 0 ? Math.PI : 0; // sotto il centro: scegli l'estremo più vicino
+      return 1 - th / Math.PI;
+    }
+
+    function muoviArco(e) {
+      const d = audioElement.duration;
+      progressoTrascinato = Math.min(Math.max(progressoDaEvento(e), 0), 1);
+      aggiornaProgresso(progressoTrascinato, progressoTrascinato * d, d);
+    }
+
+    function finisciArco() {
+      if (!trascinandoArco) return;
+      trascinandoArco = false;
+      const d = audioElement.duration;
+      if (d && isFinite(d)) audioElement.currentTime = progressoTrascinato * d;
+    }
+
+    if (arcHit) {
+      arcHit.addEventListener('pointerdown', (e) => {
+        const d = audioElement.duration;
+        if (!d || !isFinite(d)) return;
+        trascinandoArco = true;
+        arcHit.setPointerCapture(e.pointerId);
+        muoviArco(e);
+        e.preventDefault();
       });
+      arcHit.addEventListener('pointermove', (e) => { if (trascinandoArco) muoviArco(e); });
+      arcHit.addEventListener('pointerup', finisciArco);
+      arcHit.addEventListener('pointercancel', finisciArco);
     }
 
     audioElement.addEventListener('ended', () => {
@@ -672,17 +781,25 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateStack() {
       if (!playlistsColumn || cardElements.length === 0) return;
 
-      const size = playlistsColumn.clientWidth;
+      // riparto dalla misura base (quadrato definito da --size)
+      playlistsColumn.style.width = '';
+      playlistsColumn.style.height = '';
+      const size = playlistsColumn.offsetWidth;
       if (size === 0) return;
 
+      const horizontal = isMobile();
       const peek = size * PEEK_RATIO;
       const step = peek - (size * SHRINK) / 2;
-      const area = playlistsColumn.parentElement.clientHeight - ADD_SPACE;
+      const area = horizontal
+        ? playlistsColumn.parentElement.clientWidth
+        : playlistsColumn.parentElement.clientHeight - ADD_SPACE;
 
       const maxLevels = Math.max(0, Math.floor((area - size) / (2 * step)));
       const L = Math.min(MAX_VISIBLE, cardElements.length - 1, maxLevels);
 
-      playlistsColumn.style.height = `${size + 2 * L * step}px`;
+      const total = size + 2 * L * step;
+      if (horizontal) playlistsColumn.style.width = `${total}px`;
+      else playlistsColumn.style.height = `${total}px`;
       const base = L * step;
 
       cardElements.forEach((card, i) => {
@@ -690,8 +807,10 @@ document.addEventListener('DOMContentLoaded', () => {
         const abs = Math.abs(rank);
         const level = Math.sign(rank) * Math.min(abs, L);
         const visible = abs <= L;
+        const offset = base + level * peek;
+        const move = horizontal ? `translateX(${offset}px)` : `translateY(${offset}px)`;
 
-        card.style.transform = `translateY(${base + level * peek}px) scale(${1 - Math.abs(level) * SHRINK})`;
+        card.style.transform = `${move} scale(${1 - Math.abs(level) * SHRINK})`;
         card.style.zIndex = String(100 - abs);
         card.style.filter = `brightness(${1 - Math.abs(level) * 0.14})`;
         card.style.opacity = visible ? '1' : '0';
@@ -743,16 +862,24 @@ document.addEventListener('DOMContentLoaded', () => {
       }, { passive: false });
 
       let touchStartY = null;
+      let touchStartX = null;
       panel.addEventListener('touchstart', (e) => {
         touchStartY = e.touches[0].clientY;
+        touchStartX = e.touches[0].clientX;
       }, { passive: true });
 
       panel.addEventListener('touchend', (e) => {
         if (touchStartY === null) return;
         const dy = e.changedTouches[0].clientY - touchStartY;
+        const dx = e.changedTouches[0].clientX - touchStartX;
         touchStartY = null;
-        if (Math.abs(dy) < 30) return;
-        let dir = dy < 0 ? 1 : -1;
+        touchStartX = null;
+
+        // Telefono: scorrimento destra/sinistra. PC/tablet largo: su/giù.
+        const delta = isMobile() ? dx : dy;
+        const trasversale = isMobile() ? dy : dx;
+        if (Math.abs(delta) < 30 || Math.abs(delta) < Math.abs(trasversale)) return;
+        let dir = delta < 0 ? 1 : -1;
         if (WHEEL_INVERT) dir = -dir;
         muoviSelezione(dir);
       }, { passive: true });

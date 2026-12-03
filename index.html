@@ -126,6 +126,54 @@
         </aside>
 
         <main class="content">
+          <!-- PLAYER A VINILE -->
+          <div class="vp-wrap">
+            <div class="vinyl-player" id="vinyl-player">
+
+              <div class="vp-vinyl">
+                <div class="vp-label"><span class="vp-hole"></span></div>
+              </div>
+
+              <svg class="vp-arc" id="vp-arc" viewBox="0 0 360 316">
+                <defs>
+                  <linearGradient id="vp-grad" gradientUnits="userSpaceOnUse" x1="20" y1="0" x2="340" y2="0">
+                    <stop offset="0" stop-color="#FFF7AB" />
+                    <stop offset="1" stop-color="#FFB524" />
+                  </linearGradient>
+                </defs>
+                <path class="vp-track" d="M20 165 A160 160 0 0 1 340 165" />
+                <path class="vp-fill" id="vp-fill" pathLength="100" d="M20 165 A160 160 0 0 1 340 165" />
+                <path class="vp-hit" id="vp-hit" d="M20 165 A160 160 0 0 1 340 165" />
+                <circle class="vp-thumb" id="vp-thumb" cx="20" cy="165" r="12" />
+              </svg>
+
+              <div class="vp-card">
+                <div class="vp-times">
+                  <span id="vp-time-current">0:00</span>
+                  <span id="vp-time-remaining">-0:00</span>
+                </div>
+
+                <div class="vp-meta">
+                  <span class="vp-title" id="vp-title">Nessuna canzone</span>
+                  <span class="vp-artist" id="vp-artist">Scegli una playlist</span>
+                </div>
+
+                <div class="vp-controls">
+                  <button class="vp-btn" id="vp-prev" aria-label="Precedente">
+                    <svg viewBox="0 0 24 24"><path d="M6 5h2.4v14H6zM20 5v14L9.6 12z"/></svg>
+                  </button>
+                  <button class="vp-btn vp-play" id="vp-play" aria-label="Play / Pausa">
+                    <svg class="icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    <svg class="icon-pause" viewBox="0 0 24 24"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg>
+                  </button>
+                  <button class="vp-btn" id="vp-next" aria-label="Successiva">
+                    <svg viewBox="0 0 24 24"><path d="M15.6 5H18v14h-2.4zM4 5v14l10.4-7z"/></svg>
+                  </button>
+                </div>
+              </div>
+
+            </div>
+          </div>
         </main>
 
         <aside class="playlist-panel">
@@ -143,41 +191,6 @@
         </aside>
       </div>
 
-      <!-- BARRA DI RIPRODUZIONE IN BASSO -->
-      <footer class="player-bar-floating">
-        <div class="player-bar-inner">
-          <div class="now-playing">
-            <div class="album-art"></div>
-            <div class="track-info">
-              <span class="track-name">Titolo Canzone</span>
-              <span class="artist-name">Nome Artista</span>
-            </div>
-            <button class="icon-btn"><img src="icons/cuore.png" alt="Preferiti" class="png-icon-small" /></button>
-          </div>
-
-          <div class="player-controls">
-            <div class="control-buttons">
-              <button><img src="icons/casuale.png" alt="Casuale" class="png-icon-small" /></button>
-              <button><img src="icons/precedente.png" alt="Precedente" class="png-icon-small" /></button>
-              <button class="play-pause-btn"><img src="icons/play.png" alt="Play" class="png-icon-small" /></button>
-              <button><img src="icons/successiva.png" alt="Successiva" class="png-icon-small" /></button>
-              <button><img src="icons/ripeti.png" alt="Ripeti" class="png-icon-small" /></button>
-            </div>
-            <div class="progress-bar-container">
-              <span class="time">1:16</span>
-              <div class="progress-bar">
-                <div class="progress"></div>
-              </div>
-              <span class="time">3:11</span>
-            </div>
-          </div>
-
-          <div class="extra-controls">
-            <button><img src="icons/coda.png" alt="Coda" class="png-icon-small" /></button>
-            <button><img src="icons/volume.png" alt="Volume" class="png-icon-small" /></button>
-          </div>
-        </div>
-      </footer>
     </div>
   </body>
 </html>
