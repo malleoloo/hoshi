@@ -25,6 +25,7 @@ input {
 }
 
 .app-container {
+  --sw: min(400px, calc((100vh - 150px) * 1.139)); /* larghezza dell'arco del player */
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -287,8 +288,9 @@ input {
   display: flex;
   flex: 1;
   background: #121212;
+  flex-direction: column;
   border-radius: 8px 0 0 8px;
-  padding: 24px;
+  padding: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
@@ -674,30 +676,33 @@ input {
 }
 
 /* ===================================================== */
-/* PLAYER A VINILE                                        */
-/* Tutto scala con --u (1/360 della larghezza del player) */
+/* PLAYER A VINILE (in basso, a tutta larghezza)          */
+/* Tutto scala con --u = 1/360 della larghezza --sw       */
 /* ===================================================== */
-.vp-wrap {
-  container-type: inline-size;
+.vinyl-player {
+  --u: calc(var(--sw) / 360);
+  position: relative;
+  isolation: isolate;
   width: 100%;
-  max-width: min(440px, calc((100vh - 170px) * 1.139));
-  margin: auto;
+  margin-top: auto;
+  padding-top: calc(var(--u) * 8);
   flex-shrink: 0;
 }
 
-.vinyl-player {
-  --u: calc(100cqw / 360);
+.vp-scene {
   position: relative;
-  width: 100%;
-  aspect-ratio: 360 / 316;
+  width: var(--sw);
+  height: calc(var(--u) * 170);
+  margin: 0 auto;
 }
 
 /* --- Disco --- */
 .vp-vinyl {
   position: absolute;
-  left: calc(50% - var(--u) * 122);
-  top: calc(var(--u) * 48);
-  width: calc(var(--u) * 244);
+  z-index: 1;
+  left: calc(50% - var(--u) * 114);
+  top: calc(var(--u) * 56);
+  width: calc(var(--u) * 228);
   aspect-ratio: 1;
   border-radius: 50%;
   background:
@@ -713,17 +718,7 @@ input {
   box-shadow:
     0 0 0 calc(var(--u) * 3) #0e0f19,
     0 calc(var(--u) * 10) calc(var(--u) * 26) rgba(0, 0, 0, 0.65);
-  animation: vp-spin 3.2s linear infinite;
-  animation-play-state: paused;
-  will-change: transform;
-}
-
-.vinyl-player.playing .vp-vinyl {
-  animation-play-state: running;
-}
-
-@keyframes vp-spin {
-  to { transform: rotate(360deg); }
+  will-change: transform; /* la rotazione è gestita da main.js */
 }
 
 .vp-label {
@@ -731,7 +726,7 @@ input {
   inset: 35%;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 28%, #FFF1A0, #FFB91F 62%, #E58A0B);
-  box-shadow: 0 0 0 calc(var(--u) * 15) #12131f, 0 0 0 calc(var(--u) * 16) rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 0 calc(var(--u) * 14) #12131f, 0 0 0 calc(var(--u) * 15) rgba(255, 255, 255, 0.06);
 }
 
 /* tacca sull'etichetta: serve a vedere il disco che gira */
@@ -755,9 +750,10 @@ input {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
-/* --- Arco di avanzamento (intorno al vinile) --- */
+/* --- Archi (sopra la tasca, così i pallini non vengono tagliati) --- */
 .vp-arc {
   position: absolute;
+  z-index: 3;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -765,61 +761,74 @@ input {
   touch-action: none;
 }
 
-.vp-track,
-.vp-fill,
-.vp-hit {
+.vp-track, .vp-fill, .vp-hit,
+.vp-vol-track, .vp-vol-fill, .vp-vol-hit {
   fill: none;
   stroke-linecap: round;
 }
 
-.vp-track {
-  stroke: rgba(255, 255, 255, 0.14);
-  stroke-width: 10;
-}
+/* durata */
+.vp-track { stroke: rgba(255, 255, 255, 0.14); stroke-width: 10; }
 
 .vp-fill {
-  stroke: url(#vp-grad);
+  stroke: #FFF7AB;
   stroke-width: 10;
   stroke-dasharray: 0 200;
   visibility: hidden;
-  filter: drop-shadow(0 0 5px rgba(255, 190, 50, 0.6));
+  filter: drop-shadow(0 0 5px rgba(255, 247, 171, 0.55));
 }
 
 .vp-hit {
   stroke: transparent;
-  stroke-width: 34;
+  stroke-width: 28;
   pointer-events: stroke;
   cursor: pointer;
 }
 
 .vp-thumb {
-  fill: #ffffff;
-  stroke: #ffe58a;
+  fill: #FFF7AB;
+  stroke: #ffffff;
   stroke-width: 2;
   pointer-events: none;
   filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.5));
 }
 
-/* --- Carta / tasca --- */
+/* volume (solo PC) */
+.vp-vol-track { stroke: rgba(255, 255, 255, 0.1); stroke-width: 5; }
+
+.vp-vol-fill {
+  stroke: #FFF7AB;
+  stroke-width: 5;
+  stroke-dasharray: 0 200;
+  opacity: 0.85;
+}
+
+.vp-vol-hit {
+  stroke: transparent;
+  stroke-width: 20;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.vp-vol-thumb {
+  fill: #FFF7AB;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
+}
+
+/* --- Tasca scura a tutta larghezza --- */
 .vp-card {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(var(--u) * 170);
-  bottom: 0;
-  overflow: hidden;
-  border-radius: calc(var(--u) * 24);
-  background: linear-gradient(180deg, #ffffff 0%, #f0f1f8 100%);
-  box-shadow:
-    0 calc(var(--u) * -3) calc(var(--u) * 7) rgba(0, 0, 0, 0.5),
-    0 calc(var(--u) * 18) calc(var(--u) * 32) rgba(0, 0, 0, 0.6),
-    inset 0 calc(var(--u) * -6) calc(var(--u) * 10) rgba(120, 126, 175, 0.25);
+  position: relative;
+  z-index: 2;
+  height: calc(var(--u) * 146);
   display: flex;
-  flex-direction: column;
-  align-items: center;
   justify-content: center;
-  gap: calc(var(--u) * 10);
-  padding: calc(var(--u) * 14) calc(var(--u) * 20) calc(var(--u) * 10);
+  overflow: hidden;
+  border-radius: calc(var(--u) * 24) calc(var(--u) * 24) 0 0;
+  background: linear-gradient(180deg, #2c2d3f 0%, #1b1c28 100%);
+  box-shadow:
+    0 calc(var(--u) * -3) calc(var(--u) * 8) rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
 
 /* bordo della tasca */
@@ -830,20 +839,31 @@ input {
   right: 0;
   top: 0;
   height: calc(var(--u) * 14);
-  background: linear-gradient(#ffffff, #f5f6fb);
-  border-bottom: 1px solid rgba(140, 146, 185, 0.3);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+  background: linear-gradient(#34364b, #2c2d3f);
+  border-bottom: 1px solid rgba(255, 247, 171, 0.14);
+}
+
+.vp-card-inner {
+  position: relative;
+  width: var(--sw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 10);
+  padding: calc(var(--u) * 14) calc(var(--u) * 20) calc(var(--u) * 10);
 }
 
 .vp-times {
   position: absolute;
-  top: calc(var(--u) * 18);
+  top: calc(var(--u) * 20);
   left: calc(var(--u) * 20);
   right: calc(var(--u) * 20);
   display: flex;
   justify-content: space-between;
   font-size: max(10px, calc(var(--u) * 11));
-  color: #9aa0bd;
+  color: #FFF7AB;
+  opacity: 0.85;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -864,27 +884,28 @@ input {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  color: #FFF7AB;
 }
 
 .vp-title {
   font-size: max(13px, calc(var(--u) * 16));
   font-weight: 600;
-  color: #34364a;
 }
 
 .vp-artist {
   font-size: max(11px, calc(var(--u) * 12));
-  color: #9aa0bd;
+  opacity: 0.65;
 }
 
 .vp-controls {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--u) * 26);
+  gap: calc(var(--u) * 12);
 }
 
 .vp-btn {
+  position: relative;
   width: max(32px, calc(var(--u) * 40));
   height: max(32px, calc(var(--u) * 40));
   display: grid;
@@ -892,9 +913,9 @@ input {
   border: none;
   border-radius: 50%;
   background: none;
-  color: #9aa0bd;
+  color: #FFF7AB;
   cursor: pointer;
-  transition: color 0.15s, transform 0.1s;
+  transition: color 0.15s, transform 0.1s, opacity 0.15s;
 }
 
 .vp-btn svg {
@@ -903,31 +924,63 @@ input {
   fill: currentColor;
 }
 
-.vp-btn:hover {
-  color: #5b6080;
+.vp-btn:hover { color: #ffffff; }
+.vp-btn:active { transform: scale(0.92); }
+.vp-btn:focus-visible { outline: 2px solid #FFF7AB; outline-offset: 2px; }
+
+/* casuale / ripeti: spenti = sbiaditi, accesi = pieni con puntino */
+.vp-toggle {
+  width: max(30px, calc(var(--u) * 34));
+  height: max(30px, calc(var(--u) * 34));
+  opacity: 0.45;
 }
 
-.vp-btn:active {
-  transform: scale(0.92);
+.vp-toggle svg {
+  width: max(15px, calc(var(--u) * 16));
+  height: max(15px, calc(var(--u) * 16));
 }
 
-.vp-btn:focus-visible {
-  outline: 2px solid #FFB524;
-  outline-offset: 2px;
+.vp-toggle.on { opacity: 1; }
+
+.vp-toggle.on::after {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: #FFF7AB;
+}
+
+/* ripeti una canzone: piccolo "1" dentro l'icona */
+.vp-repeat[data-mode="one"]::before {
+  content: '1';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: max(7px, calc(var(--u) * 8));
+  font-weight: 800;
+  line-height: 1;
+  color: #FFF7AB;
+  pointer-events: none;
 }
 
 .vp-play {
   width: max(44px, calc(var(--u) * 56));
   height: max(44px, calc(var(--u) * 56));
-  color: #ffffff;
-  background: radial-gradient(circle at 50% 28%, #4d506d, #2b2d44);
+  color: #1b1c28;
+  background: #FFF7AB;
   box-shadow:
-    0 calc(var(--u) * 7) calc(var(--u) * 14) rgba(30, 32, 64, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    0 calc(var(--u) * 6) calc(var(--u) * 14) rgba(0, 0, 0, 0.5),
+    0 0 calc(var(--u) * 14) rgba(255, 247, 171, 0.22);
 }
 
 .vp-play:hover {
-  color: #ffffff;
+  color: #1b1c28;
+  background: #ece49a;
 }
 
 .vp-play svg {
@@ -1024,6 +1077,7 @@ input {
 
 @media (max-width: 768px) {
   .app-container {
+    --sw: clamp(250px, min(100vw - 40px, 360px, calc(100vh - 405px)), 360px);
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
     background: #121212;
@@ -1050,6 +1104,7 @@ input {
   }
 
   .sidebar {
+    order: 0;
     width: 100%;
     height: 56px;
     flex-direction: row;
@@ -1066,25 +1121,17 @@ input {
 
   .content {
     border-radius: 8px;
-    padding: 12px;
   }
 
-  /* Vista Playlist: il player resta visibile sopra, le playlist sotto */
+  /* Vista Playlist: playlist in alto, player in basso */
   .main-body.view-playlists .content {
+    order: 2;
     flex: 0 0 auto;
-    padding: 8px 12px;
-  }
-
-  .main-body.view-playlists .vp-wrap {
-    max-width: clamp(270px, calc(100vh - 480px), 320px);
-  }
-
-  .vp-wrap {
-    max-width: min(380px, calc((100vh - 230px) * 1.139));
   }
 
   .playlist-panel {
-    --size: clamp(96px, min(46vw, calc(100vh - 520px)), 190px);
+    order: 1;
+    --size: clamp(96px, min(46vw, calc(100vh - 326px - var(--sw) * 0.878)), 190px);
     width: 100%;
     flex: 1;
     min-height: 0;
@@ -1103,6 +1150,11 @@ input {
 
   .add-playlist-btn {
     margin-top: 10px;
+  }
+
+  /* il volume c'è solo su PC */
+  .vp-vol {
+    display: none;
   }
 
   .auth-box {

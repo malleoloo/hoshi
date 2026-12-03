@@ -90,6 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Elementi Player a vinile
     const vinylPlayer = document.getElementById('vinyl-player');
+    const vinylEl = document.getElementById('vp-vinyl');
     const playPauseBtn = document.getElementById('vp-play');
     const trackNameEl = document.getElementById('vp-title');
     const artistNameEl = document.getElementById('vp-artist');
@@ -97,11 +98,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const timeRemainingEl = document.getElementById('vp-time-remaining');
     const nextBtn = document.getElementById('vp-next');
     const prevBtn = document.getElementById('vp-prev');
+    const shuffleBtn = document.getElementById('vp-shuffle');
+    const repeatBtn = document.getElementById('vp-repeat');
     const arcSvg = document.getElementById('vp-arc');
     const arcFill = document.getElementById('vp-fill');
     const arcThumb = document.getElementById('vp-thumb');
     const arcHit = document.getElementById('vp-hit');
-    const ARC = { cx: 180, cy: 165, r: 160 }; // stessa geometria dell'SVG
+    const volFill = document.getElementById('vp-vol-fill');
+    const volThumb = document.getElementById('vp-vol-thumb');
+    const volHit = document.getElementById('vp-vol-hit');
+    const ARC = { cx: 180, cy: 165, r: 160 };  // arco della durata
+    const VOL = { cx: 180, cy: 165, r: 134 };  // arco del volume
 
     // Barra di ricerca globale e risultati
     const searchInput = document.getElementById('search-input');
@@ -179,6 +186,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentView = 'home';
     let navHighlightBtn = navButtons.find(b => b.classList.contains('active')) || navButtons[0];
     let navTimer = null;
+    let navFineTimer = null;
+    let animandoNav = false;
 
     function posizionaEvidenza(btn) {
       if (!navHighlight || !btn) return;
@@ -213,6 +222,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
       impostaVista(nome);
       clearTimeout(navTimer);
+      clearTimeout(navFineTimer);
+      animandoNav = true;
 
       navButtons.forEach(b => b.classList.remove('active'));
       navHighlight.style.transition = 'transform 0.22s cubic-bezier(0.4, 0, 1, 1)';
@@ -227,19 +238,45 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.classList.add('active');
         navHighlight.style.transition = 'transform 0.38s cubic-bezier(0.22, 0.8, 0.3, 1)';
         navHighlight.style.transform = 'translate(0px, 0px)';
+        navFineTimer = setTimeout(() => { animandoNav = false; }, 420);
       }, 230);
     }
 
     navButtons.forEach(btn => btn.addEventListener('click', () => selezionaNav(btn)));
 
-    function riposizionaEvidenza() {
+    // Rimette il quadrato sul pulsante della vista attuale.
+    // Viene richiamata in tanti momenti (avvio, riapertura dell'app, cambio
+    // dimensioni...) perché su telefono, alla riapertura, il layout può cambiare
+    // dopo il primo calcolo e il quadrato restava invisibile.
+    function sincronizzaEvidenza(forza = false) {
+      if (animandoNav && !forza) return;
+      clearTimeout(navTimer);
+      clearTimeout(navFineTimer);
+      animandoNav = false;
+
+      const btn = navButtons.find(b => b.dataset.view === currentView) || navButtons[0];
+      navButtons.forEach(b => b.classList.toggle('active', b === btn));
       navHighlight.style.transition = 'none';
       navHighlight.style.transform = 'translate(0px, 0px)';
-      posizionaEvidenza(navHighlightBtn);
+      posizionaEvidenza(btn);
     }
-    riposizionaEvidenza();
+
+    sincronizzaEvidenza(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => sincronizzaEvidenza(true)));
+    window.addEventListener('load', () => sincronizzaEvidenza(true));
+    window.addEventListener('pageshow', () => sincronizzaEvidenza(true));
+    window.addEventListener('orientationchange', () => setTimeout(() => sincronizzaEvidenza(true), 150));
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) sincronizzaEvidenza(true);
+    });
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => sincronizzaEvidenza());
+    }
+    if ('ResizeObserver' in window) {
+      new ResizeObserver(() => sincronizzaEvidenza()).observe(sidebar);
+    }
     window.addEventListener('resize', () => {
-      riposizionaEvidenza();
+      sincronizzaEvidenza();
       updateStack();
     });
 
@@ -558,6 +595,7 @@ document.addEventListener('DOMContentLoaded', () => {
         playlistSongs = songs || [];
       }
       currentSongIndex = 0;
+      ricostruisciOrdine();
       if (playlistSongs.length > 0) {
         caricaTraccia(0);
       } else {
@@ -602,27 +640,107 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    if (nextBtn) {
-      nextBtn.addEventListener('click', () => {
-        if (playlistSongs.length === 0) return;
-        currentSongIndex = (currentSongIndex + 1) % playlistSongs.length;
-        caricaTraccia(currentSongIndex);
-        if (isPlaying) audioElement.play();
+    // =====================================================
+    // CASUALE / RIPETI / AVANTI / INDIETRO
+    // =====================================================
+    let shuffleOn = false;
+    let repeatMode = 'off'; // 'off' | 'all' | 'one'
+    let ordine = [];        // ordine di riproduzione (indici di playlistSongs)
+    let posizione = 0;      // posizione corrente dentro "ordine"
+
+    function mescola(lista) {
+      for (let i = lista.length - 1; i > 0; i--) {
+        const k = Math.floor(Math.random() * (i + 1));
+        [lista[i], lista[k]] = [lista[k], lista[i]];
+      }
+      return lista;
+    }
+
+    function ricostruisciOrdine() {
+      ordine = playlistSongs.map((_, i) => i);
+      if (shuffleOn && ordine.length > 1) {
+        mescola(ordine);
+        const k = ordine.indexOf(currentSongIndex);
+        if (k > 0) [ordine[0], ordine[k]] = [ordine[k], ordine[0]]; // la canzone attuale resta per prima
+      }
+      posizione = Math.max(0, ordine.indexOf(currentSongIndex));
+    }
+
+    function vaiAvanti(fineNaturale = false) {
+      if (playlistSongs.length === 0 || ordine.length === 0) return;
+      let nuova = posizione + 1;
+
+      if (nuova >= ordine.length) {
+        if (fineNaturale && repeatMode === 'off') {
+          // fine playlist: ci si ferma e si torna alla prima canzone
+          audioElement.pause();
+          isPlaying = false;
+          posizione = 0;
+          caricaTraccia(ordine[0]);
+          return;
+        }
+        if (shuffleOn) {
+          ricostruisciOrdine();
+          nuova = ordine.length > 1 ? 1 : 0;
+        } else {
+          nuova = 0;
+        }
+      }
+
+      posizione = nuova;
+      caricaTraccia(ordine[posizione]);
+      if (isPlaying) audioElement.play();
+    }
+
+    function vaiIndietro() {
+      if (playlistSongs.length === 0 || ordine.length === 0) return;
+      if (audioElement.currentTime > 3) {
+        audioElement.currentTime = 0; // come Spotify: prima si riparte dall'inizio
+        return;
+      }
+      posizione = (posizione - 1 + ordine.length) % ordine.length;
+      caricaTraccia(ordine[posizione]);
+      if (isPlaying) audioElement.play();
+    }
+
+    if (nextBtn) nextBtn.addEventListener('click', () => vaiAvanti(false));
+    if (prevBtn) prevBtn.addEventListener('click', vaiIndietro);
+
+    if (shuffleBtn) {
+      shuffleBtn.addEventListener('click', () => {
+        shuffleOn = !shuffleOn;
+        shuffleBtn.classList.toggle('on', shuffleOn);
+        shuffleBtn.setAttribute('aria-pressed', String(shuffleOn));
+        ricostruisciOrdine();
       });
     }
 
-    if (prevBtn) {
-      prevBtn.addEventListener('click', () => {
-        if (playlistSongs.length === 0) return;
-        currentSongIndex = (currentSongIndex - 1 + playlistSongs.length) % playlistSongs.length;
-        caricaTraccia(currentSongIndex);
-        if (isPlaying) audioElement.play();
+    if (repeatBtn) {
+      repeatBtn.addEventListener('click', () => {
+        repeatMode = repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off';
+        repeatBtn.dataset.mode = repeatMode;
+        repeatBtn.classList.toggle('on', repeatMode !== 'off');
+        repeatBtn.setAttribute('aria-pressed', String(repeatMode !== 'off'));
       });
     }
+
+    audioElement.addEventListener('ended', () => {
+      if (repeatMode === 'one') {
+        audioElement.currentTime = 0;
+        audioElement.play();
+        return;
+      }
+      vaiAvanti(true);
+    });
+
+    // =====================================================
+    // ARCO DELLA DURATA, VINILE, SCRATCH AUDIO, VOLUME
+    // =====================================================
+    const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
 
     // Aggiorna arco, pallino e tempi. p = 0..1
     function aggiornaProgresso(p, corrente = 0, durata = 0) {
-      p = Math.min(Math.max(p || 0, 0), 1);
+      p = clamp01(p || 0);
       if (arcFill) {
         arcFill.style.strokeDasharray = `${p * 100} 200`;
         arcFill.style.visibility = p <= 0.001 ? 'hidden' : 'visible';
@@ -636,11 +754,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (timeRemainingEl) timeRemainingEl.textContent = '-' + formatoTempo(Math.max(0, durata - corrente));
     }
 
-    let trascinandoArco = false;
+    // stato dello "scorrimento" (scrub) sull'arco
+    const scrub = { attivo: false, eraInRiproduzione: false, targetSec: 0, visPos: 0 };
     let progressoTrascinato = 0;
 
     audioElement.addEventListener('timeupdate', () => {
-      if (trascinandoArco) return;
+      if (scrub.attivo) return;
       const d = audioElement.duration;
       if (d && isFinite(d)) {
         aggiornaProgresso(audioElement.currentTime / d, audioElement.currentTime, d);
@@ -652,17 +771,153 @@ document.addEventListener('DOMContentLoaded', () => {
       if (d && isFinite(d)) aggiornaProgresso(0, 0, d);
     });
 
-    audioElement.addEventListener('emptied', () => aggiornaProgresso(0, 0, 0));
+    // ---------- VINILE: gira in avanti suonando, avanti/indietro scorrendo ----------
+    const GRADI_AL_SEC = 360 / 3.2; // un giro ogni 3,2 secondi a velocità normale
+    let angolo = 0;
+    let spinRAF = null;
+    let spinUltimoT = 0;
 
-    // Il disco gira solo mentre la canzone suona
-    function aggiornaUIRiproduzione() {
-      if (vinylPlayer) vinylPlayer.classList.toggle('playing', !audioElement.paused);
+    function cicloSpin(t) {
+      const dt = Math.min((t - spinUltimoT) / 1000, 0.1);
+      spinUltimoT = t;
+
+      if (scrub.attivo) {
+        // il disco segue il dito: avanti se scorri avanti, indietro se scorri indietro
+        const prima = scrub.visPos;
+        scrub.visPos += (scrub.targetSec - scrub.visPos) * (1 - Math.exp(-dt / 0.06));
+        const max = 1500 * dt; // limite per evitare effetti strani a velocità enormi
+        angolo += Math.min(Math.max((scrub.visPos - prima) * GRADI_AL_SEC, -max), max);
+      } else if (!audioElement.paused) {
+        angolo += GRADI_AL_SEC * dt;
+      } else {
+        spinRAF = null; // fermo: niente più frame
+        return;
+      }
+
+      if (vinylEl) vinylEl.style.transform = `rotate(${angolo % 360}deg)`;
+      spinRAF = requestAnimationFrame(cicloSpin);
     }
-    ['play', 'playing', 'pause', 'ended', 'emptied'].forEach((ev) =>
+
+    function avviaSpin() {
+      if (spinRAF) return;
+      spinUltimoT = performance.now();
+      spinRAF = requestAnimationFrame(cicloSpin);
+    }
+
+    function aggiornaUIRiproduzione() {
+      const suona = !audioElement.paused || (scrub.attivo && scrub.eraInRiproduzione);
+      if (vinylPlayer) vinylPlayer.classList.toggle('playing', suona);
+      if (!audioElement.paused) avviaSpin();
+    }
+    ['play', 'playing', 'pause', 'ended'].forEach((ev) =>
       audioElement.addEventListener(ev, aggiornaUIRiproduzione)
     );
 
-    // Trascinando il pallino sull'arco si cambia punto della canzone
+    // ---------- SCRATCH AUDIO (si sente avanti / al contrario mentre scorri) ----------
+    // La canzone viene scaricata e decodificata in background (in mono, per
+    // risparmiare memoria) e riprodotta con Web Audio a velocità e verso variabili.
+    const scratch = {
+      ctx: null, gain: null, proc: null,
+      data: null, sr: 44100, url: null,
+      pos: NaN, target: 0, timerStacco: null
+    };
+
+    function creaContestoScratch() {
+      if (scratch.ctx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      scratch.ctx = new AC();
+      scratch.gain = scratch.ctx.createGain();
+      scratch.gain.connect(scratch.ctx.destination);
+      scratch.proc = scratch.ctx.createScriptProcessor(1024, 1, 2);
+      scratch.proc.onaudioprocess = elaboraScratch;
+    }
+
+    async function preparaScratch(url) {
+      if (!url || scratch.url === url) return;
+      scratch.url = url;
+      scratch.data = null;
+      try {
+        creaContestoScratch();
+        if (!scratch.ctx) return;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const grezzo = await resp.arrayBuffer();
+        if (grezzo.byteLength > 60 * 1024 * 1024) return; // file troppo grande: niente scratch
+        const buf = await scratch.ctx.decodeAudioData(grezzo);
+        if (scratch.url !== url) return; // nel frattempo è cambiata la traccia
+
+        const mono = new Float32Array(buf.length);
+        const canali = buf.numberOfChannels;
+        for (let c = 0; c < canali; c++) {
+          const d = buf.getChannelData(c);
+          for (let i = 0; i < d.length; i++) mono[i] += d[i] / canali;
+        }
+        scratch.data = mono;
+        scratch.sr = buf.sampleRate;
+      } catch (err) {
+        console.warn('Scratch audio non disponibile per questa traccia:', err);
+      }
+    }
+
+    // il disco "insegue" la posizione del dito: velocità = distanza residua,
+    // con segno negativo si legge il brano al contrario
+    function elaboraScratch(e) {
+      const L = e.outputBuffer.getChannelData(0);
+      const R = e.outputBuffer.getChannelData(1);
+      const data = scratch.data;
+
+      if (!scrub.attivo || !data) {
+        L.fill(0);
+        R.fill(0);
+        return;
+      }
+
+      const sr = scratch.sr;
+      const n = data.length;
+      const k = 1 / (0.045 * sr);
+      const MAX_RATE = 8;
+      let pos = scratch.pos;
+      const target = scratch.target;
+      if (!(pos >= 0)) pos = target;
+
+      // se il dito è molto lontano, non inseguire per ore: tieni al massimo 1,5 s di ritardo
+      const lagMax = 1.5 * sr;
+      if (target - pos > lagMax) pos = target - lagMax;
+      else if (pos - target > lagMax) pos = target + lagMax;
+
+      for (let i = 0; i < L.length; i++) {
+        let rate = (target - pos) * k;
+        if (rate > MAX_RATE) rate = MAX_RATE;
+        else if (rate < -MAX_RATE) rate = -MAX_RATE;
+        pos += rate;
+        if (pos < 0) pos = 0;
+        else if (pos > n - 2) pos = n - 2;
+
+        const i0 = pos | 0;
+        const f = pos - i0;
+        const campione = data[i0] * (1 - f) + data[i0 + 1] * f;
+        const g = Math.min(1, Math.abs(rate) * 2.5); // fermo = silenzio
+        L[i] = R[i] = campione * g;
+      }
+      scratch.pos = pos;
+    }
+
+    audioElement.addEventListener('playing', () => {
+      const url = audioElement.currentSrc || audioElement.src;
+      setTimeout(() => {
+        if (url === (audioElement.currentSrc || audioElement.src)) preparaScratch(url);
+      }, 1200);
+    });
+
+    audioElement.addEventListener('emptied', () => {
+      scratch.data = null; // libera la memoria della traccia precedente
+      scratch.url = null;
+      aggiornaProgresso(0, 0, 0);
+      aggiornaUIRiproduzione();
+    });
+
+    // ---------- scorrimento sull'arco ----------
     function progressoDaEvento(e) {
       const r = arcSvg.getBoundingClientRect();
       const k = r.width / 360;
@@ -673,36 +928,119 @@ document.addEventListener('DOMContentLoaded', () => {
       return 1 - th / Math.PI;
     }
 
-    function muoviArco(e) {
+    function iniziaScrub() {
       const d = audioElement.duration;
-      progressoTrascinato = Math.min(Math.max(progressoDaEvento(e), 0), 1);
-      aggiornaProgresso(progressoTrascinato, progressoTrascinato * d, d);
+      if (!d || !isFinite(d)) return false;
+
+      scrub.attivo = true;
+      scrub.eraInRiproduzione = !audioElement.paused;
+      scrub.targetSec = scrub.visPos = audioElement.currentTime;
+      progressoTrascinato = audioElement.currentTime / d;
+      audioElement.pause(); // durante lo scorrimento il flusso normale si ferma
+
+      creaContestoScratch();
+      preparaScratch(audioElement.currentSrc || audioElement.src);
+      if (scratch.ctx) {
+        clearTimeout(scratch.timerStacco);
+        scratch.ctx.resume();
+        const g = scratch.gain.gain;
+        g.cancelScheduledValues(0);
+        g.value = audioElement.volume;
+        scratch.pos = scratch.data ? progressoTrascinato * (scratch.data.length - 1) : NaN;
+        scratch.target = scratch.pos;
+        try { scratch.proc.connect(scratch.gain); } catch (_) {}
+      }
+      aggiornaUIRiproduzione();
+      avviaSpin();
+      return true;
     }
 
-    function finisciArco() {
-      if (!trascinandoArco) return;
-      trascinandoArco = false;
+    function muoviScrub(e) {
+      const d = audioElement.duration;
+      progressoTrascinato = clamp01(progressoDaEvento(e));
+      aggiornaProgresso(progressoTrascinato, progressoTrascinato * d, d);
+      scrub.targetSec = progressoTrascinato * d;
+      if (scratch.data) scratch.target = progressoTrascinato * (scratch.data.length - 1);
+    }
+
+    function finisciScrub() {
+      if (!scrub.attivo) return;
+      scrub.attivo = false;
+
       const d = audioElement.duration;
       if (d && isFinite(d)) audioElement.currentTime = progressoTrascinato * d;
+
+      if (scratch.ctx && scratch.gain) {
+        const g = scratch.gain.gain;
+        const t = scratch.ctx.currentTime;
+        g.cancelScheduledValues(t);
+        g.setValueAtTime(g.value, t);
+        g.linearRampToValueAtTime(0, t + 0.04);
+        scratch.timerStacco = setTimeout(() => {
+          try { scratch.proc.disconnect(); } catch (_) {}
+        }, 90);
+      }
+
+      if (scrub.eraInRiproduzione) {
+        const p = audioElement.play();
+        if (p && p.catch) p.catch(() => {});
+      }
+      aggiornaUIRiproduzione();
     }
 
     if (arcHit) {
       arcHit.addEventListener('pointerdown', (e) => {
-        const d = audioElement.duration;
-        if (!d || !isFinite(d)) return;
-        trascinandoArco = true;
+        if (!iniziaScrub()) return;
         arcHit.setPointerCapture(e.pointerId);
-        muoviArco(e);
+        muoviScrub(e);
         e.preventDefault();
       });
-      arcHit.addEventListener('pointermove', (e) => { if (trascinandoArco) muoviArco(e); });
-      arcHit.addEventListener('pointerup', finisciArco);
-      arcHit.addEventListener('pointercancel', finisciArco);
+      arcHit.addEventListener('pointermove', (e) => { if (scrub.attivo) muoviScrub(e); });
+      arcHit.addEventListener('pointerup', finisciScrub);
+      arcHit.addEventListener('pointercancel', finisciScrub);
     }
 
-    audioElement.addEventListener('ended', () => {
-      if (nextBtn) nextBtn.click();
-    });
+    // ---------- volume (arco interno, solo PC) ----------
+    function aggiornaVolumeUI(v) {
+      if (volFill) {
+        volFill.style.strokeDasharray = `${v * 100} 200`;
+        volFill.style.visibility = v <= 0.001 ? 'hidden' : 'visible';
+      }
+      if (volThumb) {
+        const th = Math.PI * (1 - v);
+        volThumb.setAttribute('cx', (VOL.cx + VOL.r * Math.cos(th)).toFixed(2));
+        volThumb.setAttribute('cy', (VOL.cy - VOL.r * Math.sin(th)).toFixed(2));
+      }
+    }
+
+    function impostaVolume(v) {
+      v = clamp01(v);
+      audioElement.volume = v;
+      aggiornaVolumeUI(v);
+      if (scratch.gain && scrub.attivo) scratch.gain.gain.value = v;
+      try { localStorage.setItem('candy-volume', String(v)); } catch (_) {}
+    }
+
+    let trascinandoVol = false;
+    if (volHit) {
+      volHit.addEventListener('pointerdown', (e) => {
+        trascinandoVol = true;
+        volHit.setPointerCapture(e.pointerId);
+        impostaVolume(progressoDaEvento(e));
+        e.preventDefault();
+      });
+      volHit.addEventListener('pointermove', (e) => { if (trascinandoVol) impostaVolume(progressoDaEvento(e)); });
+      const fineVol = () => { trascinandoVol = false; };
+      volHit.addEventListener('pointerup', fineVol);
+      volHit.addEventListener('pointercancel', fineVol);
+    }
+
+    let volumeIniziale = 1;
+    try {
+      const salvato = parseFloat(localStorage.getItem('candy-volume'));
+      if (!isNaN(salvato)) volumeIniziale = salvato;
+    } catch (_) {}
+    impostaVolume(volumeIniziale);
 
     function formatoTempo(secondi) {
       const min = Math.floor(secondi / 60);
