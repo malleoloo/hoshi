@@ -70,7 +70,7 @@
         </div>
       </div>
 
-      <!-- FINESTRA DI CONFERMA / MESSAGGIO (sostituisce confirm() e alert() del browser) -->
+      <!-- FINESTRA DI CONFERMA / MESSAGGIO -->
       <div id="confirm-modal" class="modal-overlay">
         <div class="modal-box">
           <h3 id="confirm-title"></h3>
@@ -97,11 +97,12 @@
 
         <div class="search-container">
           <img src="icons/cerca.png" alt="Cerca" class="png-icon-small" />
-          <input type="text" placeholder="Cosa vuoi ascoltare?" />
+          <input type="text" id="search-input" placeholder="Cosa vuoi ascoltare?" autocomplete="off" />
+          <!-- MENU A TENDINA RISULTATI RICERCA -->
+          <div id="search-results" class="search-results"></div>
         </div>
 
         <div class="top-right-group">
-          <!-- SOLO FOTO PROFILO PURA -->
           <div id="user-profile-btn" title="Clicca per uscire" style="cursor: pointer; display: flex; align-items: center;">
             <img src="icons/profilo.png" alt="Profilo" class="avatar-img-pure" />
           </div>
@@ -110,7 +111,6 @@
 
       <!-- CORPO CENTRALE -->
       <div class="main-body view-home" id="main-body">
-        <!-- BARRA LATERALE SINISTRA: HOME | PLAYLIST -->
         <aside class="sidebar" id="sidebar">
           <div class="nav-highlight" id="nav-highlight"></div>
 
@@ -125,21 +125,17 @@
           </button>
         </aside>
 
-        <!-- CONTENUTO PRINCIPALE (la home per ora e' vuota) -->
         <main class="content">
         </main>
 
-        <!-- PANNELLO PLAYLIST A DESTRA (visibile solo nella schermata Playlist) -->
         <aside class="playlist-panel">
           <div class="section-title">
             <h2>Le tue Playlist</h2>
           </div>
 
           <div class="stack-area">
-            <!-- Pila di playlist -->
             <div class="playlist-stack" id="playlists-column"></div>
 
-            <!-- Tasto + sotto la pila -->
             <button class="add-playlist-btn" id="add-playlist-btn" title="Nuova playlist">
               <img src="icons/aggiungi.png" alt="Nuova playlist" />
             </button>

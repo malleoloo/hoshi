@@ -54,6 +54,12 @@ document.addEventListener('DOMContentLoaded', () => {
     let editingPlaylistId = null; // Per capire se stiamo creando o modificando
     let cardElements = [];
 
+    // ---- GESTIONE RIPRODUZIONE AUDIO ----
+    let audioElement = new Audio();
+    let isPlaying = false;
+    let playlistSongs = []; // Canzoni della playlist selezionata
+    let currentSongIndex = 0;
+
     const authScreen = document.getElementById('auth-screen');
     const usernameInput = document.getElementById('auth-username');
     const emailInput = document.getElementById('auth-email');
@@ -77,6 +83,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const contextMenu = document.getElementById('custom-context-menu');
     const ctxEdit = document.getElementById('ctx-edit');
     const ctxDelete = document.getElementById('ctx-delete');
+
+    // Elementi Player in basso
+    const playPauseBtn = document.querySelector('.play-pause-btn');
+    const trackNameEl = document.querySelector('.track-name');
+    const artistNameEl = document.querySelector('.artist-name');
+    const progressBar = document.querySelector('.progress');
+    const progressBarContainer = document.querySelector('.progress-bar');
+    const timeCurrentEl = document.querySelectorAll('.time')[0];
+    const timeTotalEl = document.querySelectorAll('.time')[1];
+    const nextBtn = document.querySelector('.control-buttons button:nth-child(4)');
+    const prevBtn = document.querySelector('.control-buttons button:nth-child(2)');
+
+    // Barra di ricerca globale
+    const searchInput = document.querySelector('.search-container input');
 
     // Finestra di conferma / messaggio
     const confirmModal = document.getElementById('confirm-modal');
@@ -151,7 +171,6 @@ document.addEventListener('DOMContentLoaded', () => {
     let navHighlightBtn = navButtons.find(b => b.classList.contains('active')) || navButtons[0];
     let navTimer = null;
 
-    // posiziona il quadratino sopra un'icona (senza animazione)
     function posizionaEvidenza(btn) {
       if (!navHighlight || !btn) return;
       navHighlight.style.left = `${btn.offsetLeft}px`;
@@ -161,7 +180,6 @@ document.addEventListener('DOMContentLoaded', () => {
       navHighlightBtn = btn;
     }
 
-    // spostamento verso sinistra necessario per uscire dallo schermo
     function fuoriSchermoX(btn) {
       const sb = sidebar.getBoundingClientRect();
       return -(sb.left + btn.offsetLeft + btn.offsetWidth + 16);
@@ -182,17 +200,15 @@ document.addEventListener('DOMContentLoaded', () => {
       impostaVista(nome);
       clearTimeout(navTimer);
 
-      // fase 1: lo sfondo esce verso sinistra, l'icona vecchia torna normale
       navButtons.forEach(b => b.classList.remove('active'));
       navHighlight.style.transition = 'transform 0.22s cubic-bezier(0.4, 0, 1, 1)';
       navHighlight.style.transform = `translateX(${fuoriSchermoX(navHighlightBtn)}px)`;
 
-      // fase 2: ricompare da sinistra sulla nuova icona
       navTimer = setTimeout(() => {
         navHighlight.style.transition = 'none';
         posizionaEvidenza(btn);
         navHighlight.style.transform = `translateX(${fuoriSchermoX(btn)}px)`;
-        void navHighlight.offsetWidth; // forza il ricalcolo prima di animare
+        void navHighlight.offsetWidth;
 
         btn.classList.add('active');
         navHighlight.style.transition = 'transform 0.38s cubic-bezier(0.22, 0.8, 0.3, 1)';
@@ -202,7 +218,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     navButtons.forEach(btn => btn.addEventListener('click', () => selezionaNav(btn)));
 
-    // posizione iniziale e dopo il ridimensionamento
     function riposizionaEvidenza() {
       navHighlight.style.transition = 'none';
       navHighlight.style.transform = 'translateX(0)';
@@ -217,13 +232,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // =====================================================
     // LOGIN / REGISTRAZIONE
     // =====================================================
-
-    // Anteprima copertina nella finestra
     function impostaAnteprima(url) {
       if (coverPreview) coverPreview.style.backgroundImage = url ? `url("${url}")` : '';
     }
 
-    // Mostra nome file selezionato e anteprima nella modale
     if (newPlaylistImage) {
       newPlaylistImage.addEventListener('change', () => {
         if (newPlaylistImage.files && newPlaylistImage.files[0]) {
@@ -237,7 +249,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Cambia tra Accedi e Registrati
     if (switchModeBtn) {
       switchModeBtn.addEventListener('click', (e) => {
         e.preventDefault();
@@ -258,7 +269,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Invio form Login / Registrazione
     if (submitBtn) {
       submitBtn.addEventListener('click', async () => {
         const email = emailInput ? emailInput.value.trim() : '';
@@ -323,10 +333,162 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // =====================================================
+    // GESTIONE RICERCA GLOBALE CANZONI
+    // =====================================================
+    if (searchInput) {
+      searchInput.addEventListener('input', async (e) => {
+        const query = e.target.value.trim();
+        if (query.length < 2) return;
+
+        const { data: results, error } = await supabase
+          .from('songs')
+          .select('*')
+          .or(`title.ilike.%${query}%,artist.ilike.%${query}%`);
+
+        if (error) {
+          console.error('Errore durante la ricerca:', error);
+          return;
+        }
+
+        console.log('Risultati della ricerca:', results);
+      });
+    }
+
+    async function aggiungiCanzoneAllaPlaylist(playlistId, songTitle, songArtist, audioUrl) {
+      const { error } = await supabase
+        .from('songs')
+        .insert([{
+          playlist_id: playlistId,
+          title: songTitle,
+          artist: songArtist,
+          audio_url: audioUrl
+        }]);
+
+      if (error) {
+        await mostraMessaggio('Errore', 'Impossibile aggiungere la canzone: ' + error.message);
+      } else {
+        await mostraMessaggio('Successo!', 'Canzone aggiunta alla playlist!');
+        caricaCanzoniPlaylist(playlistId);
+      }
+    }
+
+    // =====================================================
+    // GESTIONE RIPRODUZIONE AUDIO E CANZONI
+    // =====================================================
+    async function caricaCanzoniPlaylist(playlistId) {
+      const { data: songs, error } = await supabase
+        .from('songs')
+        .select('*')
+        .eq('playlist_id', playlistId);
+
+      if (error) {
+        console.error('Errore nel caricamento delle canzoni:', error);
+        playlistSongs = [];
+      } else {
+        playlistSongs = songs || [];
+      }
+      currentSongIndex = 0;
+      if (playlistSongs.length > 0) {
+        caricaTraccia(0);
+      } else {
+        audioElement.pause();
+        audioElement.src = '';
+        if (trackNameEl) trackNameEl.textContent = 'Nessuna canzone';
+        if (artistNameEl) artistNameEl.textContent = '-';
+      }
+    }
+
+    function caricaTraccia(index) {
+      if (!playlistSongs[index]) return;
+      currentSongIndex = index;
+      const song = playlistSongs[currentSongIndex];
+
+      audioElement.src = song.audio_url;
+      if (trackNameEl) trackNameEl.textContent = song.title;
+      if (artistNameEl) artistNameEl.textContent = song.artist;
+      
+      if (isPlaying) {
+        audioElement.play();
+      }
+    }
+
+    // Play / Pausa
+    if (playPauseBtn) {
+      playPauseBtn.addEventListener('click', () => {
+        if (playlistSongs.length === 0) {
+          mostraMessaggio('Nessuna traccia', 'Questa playlist non ha ancora canzoni!');
+          return;
+        }
+
+        if (isPlaying) {
+          audioElement.pause();
+          isPlaying = false;
+        } else {
+          if (!audioElement.src && playlistSongs.length > 0) {
+            caricaTraccia(0);
+          }
+          audioElement.play();
+          isPlaying = true;
+        }
+      });
+    }
+
+    // Traccia successiva
+    if (nextBtn) {
+      nextBtn.addEventListener('click', () => {
+        if (playlistSongs.length === 0) return;
+        currentSongIndex = (currentSongIndex + 1) % playlistSongs.length;
+        caricaTraccia(currentSongIndex);
+        if (isPlaying) audioElement.play();
+      });
+    }
+
+    // Traccia precedente
+    if (prevBtn) {
+      prevBtn.addEventListener('click', () => {
+        if (playlistSongs.length === 0) return;
+        currentSongIndex = (currentSongIndex - 1 + playlistSongs.length) % playlistSongs.length;
+        caricaTraccia(currentSongIndex);
+        if (isPlaying) audioElement.play();
+      });
+    }
+
+    // Aggiornamento barra di avanzamento e tempi
+    audioElement.addEventListener('timeupdate', () => {
+      if (audioElement.duration) {
+        const progressPercent = (audioElement.currentTime / audioElement.duration) * 100;
+        if (progressBar) progressBar.style.width = `${progressPercent}%`;
+
+        if (timeCurrentEl) timeCurrentEl.textContent = formatoTempo(audioElement.currentTime);
+        if (timeTotalEl) timeTotalEl.textContent = formatoTempo(audioElement.duration);
+      }
+    });
+
+    // Click sulla barra di avanzamento per saltare nel punto desiderato
+    if (progressBarContainer) {
+      progressBarContainer.addEventListener('click', (e) => {
+        const width = progressBarContainer.clientWidth;
+        const clickX = e.offsetX;
+        const duration = audioElement.duration;
+        if (duration) {
+          audioElement.currentTime = (clickX / width) * duration;
+        }
+      });
+    }
+
+    audioElement.addEventListener('ended', () => {
+      if (nextBtn) nextBtn.click();
+    });
+
+    function formatoTempo(secondi) {
+      const min = Math.floor(secondi / 60);
+      const sec = Math.floor(secondi % 60);
+      return `${min}:${sec < 10 ? '0' : ''}${sec}`;
+    }
+
+    // =====================================================
     // PLAYLIST
     // =====================================================
-
-    // Carica le playlist dell'utente loggato
     async function caricaPlaylistUtente() {
       if (!currentUser || !playlistsColumn) return;
 
@@ -345,9 +507,12 @@ document.addEventListener('DOMContentLoaded', () => {
         selectedIndex = Math.max(0, playlistsData.length - 1);
       }
       renderPlaylistStack();
+
+      if (playlistsData[selectedIndex]) {
+        caricaCanzoniPlaylist(playlistsData[selectedIndex].id);
+      }
     }
 
-    // Costruisce le carte (playlist quadrate) e le mette nella pila
     function renderPlaylistStack() {
       if (!playlistsColumn) return;
       playlistsColumn.innerHTML = '';
@@ -362,7 +527,7 @@ document.addEventListener('DOMContentLoaded', () => {
       playlistsData.forEach((pl, index) => {
         const card = document.createElement('div');
         card.className = `stack-card playlist-card ${pl.color_class || 'pink-bg-1'}`;
-        card.title = pl.name; // il nome si vede solo passandoci sopra col mouse
+        card.title = pl.name;
 
         if (pl.image_url) {
           card.style.backgroundImage = `url("${pl.image_url}")`;
@@ -370,13 +535,12 @@ document.addEventListener('DOMContentLoaded', () => {
           card.textContent = '♪';
         }
 
-        // Click sinistro: porta la playlist in primo piano
         card.addEventListener('click', () => {
           selectedIndex = index;
           updateStack();
+          caricaCanzoniPlaylist(pl.id);
         });
 
-        // Click destro: menu modifica / elimina
         card.addEventListener('contextmenu', (e) => {
           e.preventDefault();
           activeContextMenuPlaylistId = pl.id;
@@ -390,22 +554,19 @@ document.addEventListener('DOMContentLoaded', () => {
       updateStack();
     }
 
-    // Posiziona le carte: la selezionata al centro, le altre sopra e sotto a scalare
     function updateStack() {
       if (!playlistsColumn || cardElements.length === 0) return;
 
       const size = playlistsColumn.clientWidth;
-      if (size === 0) return; // pannello nascosto (siamo nella home)
+      if (size === 0) return;
 
       const peek = size * PEEK_RATIO;
-      const step = peek - (size * SHRINK) / 2; // parte visibile di ogni carta coperta
+      const step = peek - (size * SHRINK) / 2;
       const area = playlistsColumn.parentElement.clientHeight - ADD_SPACE;
 
-      // quanti livelli stanno sopra/sotto (si riducono se lo spazio è poco)
       const maxLevels = Math.max(0, Math.floor((area - size) / (2 * step)));
       const L = Math.min(MAX_VISIBLE, cardElements.length - 1, maxLevels);
 
-      // altezza fissa: la selezionata resta sempre al centro e nulla salta
       playlistsColumn.style.height = `${size + 2 * L * step}px`;
       const base = L * step;
 
@@ -423,20 +584,21 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Va alla playlist successiva (+1) o precedente (-1)
     function muoviSelezione(direzione) {
       if (cardElements.length === 0) return;
       const nuovo = Math.min(Math.max(selectedIndex + direzione, 0), cardElements.length - 1);
       if (nuovo !== selectedIndex) {
         selectedIndex = nuovo;
         updateStack();
+        if (playlistsData[selectedIndex]) {
+          caricaCanzoniPlaylist(playlistsData[selectedIndex].id);
+        }
       }
     }
 
     // ---- MENU CONTESTUALE ----
     function apriMenuContestuale(x, y) {
       if (!contextMenu) return;
-      // posizione dentro lo schermo
       const w = 156, h = 84;
       const left = Math.min(x, window.innerWidth - w - 8);
       const top = Math.min(y, window.innerHeight - h - 8);
@@ -449,12 +611,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (contextMenu) contextMenu.classList.remove('open');
     }
 
-    // Chiusura menu contestuale al click esterno
     document.addEventListener('click', chiudiMenuContestuale);
 
-    // SCORRIMENTO NATURALE COME SUI SITI WEB:
-    // rotellina verso il basso -> il contenuto sale (si passa alla playlist successiva)
-    // rotellina verso l'alto  -> il contenuto scende (si torna alla precedente)
     const panel = document.querySelector('.playlist-panel');
     if (panel) {
       let lastWheel = 0;
@@ -470,7 +628,6 @@ document.addEventListener('DOMContentLoaded', () => {
         muoviSelezione(dir);
       }, { passive: false });
 
-      // Su telefono: swipe verso l'alto -> successiva, verso il basso -> precedente
       let touchStartY = null;
       panel.addEventListener('touchstart', (e) => {
         touchStartY = e.touches[0].clientY;
@@ -487,7 +644,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }, { passive: true });
     }
 
-    // Gestione Azioni Menu Contestuale
     if (ctxEdit) {
       ctxEdit.addEventListener('click', () => {
         const pl = playlistsData.find(p => p.id === activeContextMenuPlaylistId);
@@ -519,12 +675,10 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Tasto + sotto la pila
     if (addPlaylistBtn) {
       addPlaylistBtn.addEventListener('click', () => apriModalPlaylist(false));
     }
 
-    // ---- FINESTRA CREA / MODIFICA PLAYLIST ----
     function apriModalPlaylist(isEdit = false, playlistData = null) {
       if (!playlistModal) return;
 
@@ -545,7 +699,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (fileChosenName) fileChosenName.textContent = 'Nessun file selezionato';
 
       playlistModal.classList.add('open');
-      // piccolo ritardo così il focus non interrompe la dissolvenza
       setTimeout(() => newPlaylistInput.focus(), 80);
     }
 
@@ -557,14 +710,12 @@ document.addEventListener('DOMContentLoaded', () => {
       cancelPlaylistBtn.addEventListener('click', chiudiModalPlaylist);
     }
 
-    // Click sullo sfondo scuro = chiude la finestra
     if (playlistModal) {
       playlistModal.addEventListener('click', (e) => {
         if (e.target === playlistModal) chiudiModalPlaylist();
       });
     }
 
-    // Esc chiude finestra e menu
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         chiudiModalPlaylist();
@@ -572,14 +723,12 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    // Invio nel campo nome = salva
     if (newPlaylistInput) {
       newPlaylistInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && savePlaylistBtn) savePlaylistBtn.click();
       });
     }
 
-    // Salva o Aggiorna playlist su Supabase
     if (savePlaylistBtn) {
       savePlaylistBtn.addEventListener('click', async () => {
         const nome = newPlaylistInput.value.trim();
@@ -601,7 +750,6 @@ document.addEventListener('DOMContentLoaded', () => {
         let messaggioErrore = null;
 
         if (editingPlaylistId) {
-          // Modifica playlist esistente
           const updateData = { name: nome };
           if (imageUrl !== undefined) updateData.image_url = imageUrl;
 
@@ -612,7 +760,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
           if (error) messaggioErrore = { titolo: 'Errore nella modifica', testo: error.message };
         } else {
-          // Crea nuova playlist
           const colori = ['pink-bg-1', 'pink-bg-2', 'pink-bg-3', 'pink-bg-4'];
           const coloreCasuale = colori[Math.floor(Math.random() * colori.length)];
 
@@ -628,7 +775,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (error) {
             messaggioErrore = { titolo: 'Errore nella creazione', testo: error.message };
           } else {
-            selectedIndex = 0; // la nuova playlist (la più recente) va in primo piano
+            selectedIndex = 0;
           }
         }
 
@@ -643,7 +790,6 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
 
-    // Logout cliccando sul profilo in alto a destra
     const profileBtn = document.getElementById('user-profile-btn');
     if (profileBtn) {
       profileBtn.addEventListener('click', async () => {

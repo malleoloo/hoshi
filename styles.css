@@ -31,7 +31,6 @@ input {
   background: #000000;
 }
 
-/* GESTIONE DIMENSIONI ICONE PNG */
 .png-icon {
   width: 20px;
   height: 20px;
@@ -52,6 +51,8 @@ input {
   padding: 10px 15px;
   gap: 15px;
   background: #000000;
+  position: relative;
+  z-index: 500;
 }
 
 .nav-arrows {
@@ -77,6 +78,7 @@ input {
 }
 
 .search-container {
+  position: relative;
   flex: 1;
   max-width: 400px;
   background: #242424;
@@ -94,6 +96,93 @@ input {
   width: 100%;
   color: #ffffff;
   font-size: 14px;
+}
+
+/* MENU A TENDINA RISULTATI RICERCA */
+.search-results {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  background: #1b1b1b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.75);
+  padding: 6px;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 15000;
+}
+
+.search-results.open {
+  display: flex;
+}
+
+.search-result-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+
+.search-result-item:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.search-result-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  cursor: pointer;
+}
+
+.search-result-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-result-artist {
+  font-size: 11px;
+  color: #a0a0a0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-add-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #000000;
+  background: #FFF7AB;
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.1s, background 0.15s;
+}
+
+.search-add-btn:hover {
+  background: #ece49a;
+  transform: scale(1.05);
+}
+
+.search-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 13px;
+  color: #8a8a8a;
 }
 
 .top-right-group {
@@ -118,11 +207,9 @@ input {
   gap: 8px;
 }
 
-/* =========================================================
-   BARRA LATERALE (HOME | PLAYLIST)
-   ========================================================= */
+/* BARRA LATERALE */
 .sidebar {
-  --nav-accent: #7bf56a; /* colore dello sfondo dell'icona selezionata */
+  --nav-accent: #7bf56a;
   position: relative;
   width: 72px;
   flex-shrink: 0;
@@ -135,7 +222,6 @@ input {
   padding-top: 16px;
 }
 
-/* quadratino che scivola fuori a sinistra e rientra sull'icona scelta */
 .nav-highlight {
   position: absolute;
   top: 0;
@@ -184,7 +270,6 @@ input {
   pointer-events: none;
 }
 
-/* icona selezionata: diventa scura sopra lo sfondo colorato */
 .nav-btn.active img {
   filter: brightness(0);
   opacity: 1;
@@ -198,8 +283,6 @@ input {
   background: #3a3a3a;
 }
 
-/* CONTENUTO PRINCIPALE (CENTRALE) - arrotondato solo a sinistra
-   quando c'e' il pannello playlist attaccato a destra */
 .content {
   flex: 1;
   background: #121212;
@@ -209,7 +292,6 @@ input {
   -webkit-overflow-scrolling: touch;
 }
 
-/* nella home il pannello playlist non c'e': il contenuto e' arrotondato ovunque */
 .main-body.view-home .content {
   border-radius: 8px;
 }
@@ -232,9 +314,7 @@ input {
   color: #ffffff;
 }
 
-/* =========================================================
-   PANNELLO PLAYLIST A DESTRA (attaccato al contenuto)
-   ========================================================= */
+/* PANNELLO PLAYLIST A DESTRA */
 @keyframes viewIn {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: none; }
@@ -244,7 +324,7 @@ input {
   --size: 220px;
   width: calc(var(--size) + 48px);
   flex-shrink: 0;
-  margin-left: -8px; /* annulla lo spazio tra contenuto e pannello */
+  margin-left: -8px;
   background: #121212;
   border-radius: 0 8px 8px 0;
   padding: 24px;
@@ -255,7 +335,6 @@ input {
   animation: viewIn 0.3s ease;
 }
 
-/* zona in cui vivono la pila e il tasto +, centrati in verticale */
 .stack-area {
   flex: 1;
   min-height: 0;
@@ -266,7 +345,6 @@ input {
   justify-content: center;
 }
 
-/* PILA STILE LIBRERIA DI VINILI */
 .playlist-stack {
   position: relative;
   width: var(--size);
@@ -286,7 +364,6 @@ input {
   font-size: 14px;
 }
 
-/* CARTA DELLA PILA: PLAYLIST QUADRATA, SOLO IMMAGINE */
 .stack-card {
   position: absolute;
   top: 0;
@@ -315,13 +392,11 @@ input {
   color: rgba(0, 0, 0, 0.35);
 }
 
-/* COLORI DI DEFAULT PER LE PLAYLIST SENZA IMMAGINE */
 .pink-bg-1 { background-image: linear-gradient(135deg, #ff9ac1, #ff6fa5); }
 .pink-bg-2 { background-image: linear-gradient(135deg, #ffc2d9, #ff8fb8); }
 .pink-bg-3 { background-image: linear-gradient(135deg, #f7a8ff, #d86fe8); }
 .pink-bg-4 { background-image: linear-gradient(135deg, #ffd1a8, #ff9f7a); }
 
-/* TASTO + SOTTO LA PILA: SOLO ICONA, CON UN PO' DI PROFONDITA' */
 .add-playlist-btn {
   margin-top: 22px;
   width: 44px;
@@ -365,9 +440,7 @@ input {
     drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
 }
 
-/* =========================================================
-   MENU CONTESTUALE (TASTO DESTRO)
-   ========================================================= */
+/* MENU CONTESTUALE */
 .context-menu {
   position: fixed;
   z-index: 20000;
@@ -417,9 +490,7 @@ input {
   background: rgba(229, 115, 111, 0.12);
 }
 
-/* =========================================================
-   FINESTRE (crea/modifica playlist, conferme, messaggi)
-   ========================================================= */
+/* FINESTRE MODALI */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -441,7 +512,6 @@ input {
   transition-delay: 0s;
 }
 
-/* la conferma sta sopra tutto il resto */
 #confirm-modal {
   z-index: 10500;
 }
@@ -587,7 +657,6 @@ input {
   background: #ece49a;
 }
 
-/* pulsante di conferma per azioni distruttive (es. elimina) */
 .modal-btn.primary.danger {
   color: #1a0b0b;
   background: #e5736f;
@@ -603,7 +672,7 @@ input {
   cursor: default;
 }
 
-/* BARRA DI RIPRODUZIONE IN BASSO */
+/* BARRA DI RIPRODUZIONE */
 .player-bar-floating {
   padding: 0 8px 8px 8px;
   background: #000000;
@@ -816,9 +885,6 @@ input {
   min-height: 16px;
 }
 
-/* =========================================================
-   STILE DEDICATO SOLO A TELEFONO (Schermi fino a 768px)
-   ========================================================= */
 @media (max-width: 768px) {
   .app-container {
     padding-top: env(safe-area-inset-top);
@@ -846,7 +912,6 @@ input {
     gap: 8px;
   }
 
-  /* su telefono la barra laterale diventa una barra orizzontale */
   .sidebar {
     width: 100%;
     height: 56px;
@@ -862,7 +927,6 @@ input {
     height: 28px;
   }
 
-  /* nella schermata Playlist il contenuto vuoto non serve */
   .main-body.view-playlists .content {
     display: none;
   }
