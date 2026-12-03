@@ -118,42 +118,104 @@ input {
   gap: 8px;
 }
 
+/* =========================================================
+   BARRA LATERALE (HOME | PLAYLIST)
+   ========================================================= */
 .sidebar {
+  --nav-accent: #7bf56a; /* colore dello sfondo dell'icona selezionata */
+  position: relative;
   width: 72px;
+  flex-shrink: 0;
   background: #121212;
   border-radius: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 15px;
-  padding-top: 15px;
+  gap: 14px;
+  padding-top: 16px;
 }
 
-.side-btn {
-  background: transparent;
-  border: none;
+/* quadratino che scivola fuori a sinistra e rientra sull'icona scelta */
+.nav-highlight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  border-radius: 14px;
+  background: var(--nav-accent);
+  transform: translateX(0);
+  will-change: transform;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.nav-btn {
+  position: relative;
+  z-index: 1;
   width: 48px;
   height: 48px;
-  border-radius: 50%;
-  cursor: pointer;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.2s;
+  background: none;
+  border: none;
+  border-radius: 14px;
+  outline: none;
+  cursor: pointer;
+  transition: background 0.2s ease;
 }
 
-.side-btn:hover {
-  background: #2a2a2a;
+.nav-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
 }
 
-/* CONTENUTO PRINCIPALE SCORREVOLE */
+.nav-btn.active:hover {
+  background: none;
+}
+
+.nav-btn img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  opacity: 0.85;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+  pointer-events: none;
+}
+
+/* icona selezionata: diventa scura sopra lo sfondo colorato */
+.nav-btn.active img {
+  filter: brightness(0);
+  opacity: 1;
+  transition-delay: 0.1s;
+}
+
+.nav-divider {
+  width: 36px;
+  height: 1px;
+  flex-shrink: 0;
+  background: #3a3a3a;
+}
+
+/* CONTENUTO PRINCIPALE (CENTRALE) - arrotondato solo a sinistra
+   quando c'e' il pannello playlist attaccato a destra */
 .content {
   flex: 1;
   background: #121212;
-  border-radius: 8px;
+  border-radius: 8px 0 0 8px;
   padding: 24px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+/* nella home il pannello playlist non c'e': il contenuto e' arrotondato ovunque */
+.main-body.view-home .content {
+  border-radius: 8px;
+}
+
+.main-body.view-home .playlist-panel {
+  display: none;
 }
 
 .section-title {
@@ -161,6 +223,7 @@ input {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
+  width: 100%;
 }
 
 .section-title h2 {
@@ -169,79 +232,375 @@ input {
   color: #ffffff;
 }
 
-/* CARDS GRID */
-.cards-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 20px;
+/* =========================================================
+   PANNELLO PLAYLIST A DESTRA (attaccato al contenuto)
+   ========================================================= */
+@keyframes viewIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
 }
 
-.card {
-  background: #181818;
-  padding: 14px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.3s;
+.playlist-panel {
+  --size: 220px;
+  width: calc(var(--size) + 48px);
+  flex-shrink: 0;
+  margin-left: -8px; /* annulla lo spazio tra contenuto e pannello */
+  background: #121212;
+  border-radius: 0 8px 8px 0;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  animation: viewIn 0.3s ease;
 }
 
-.card:hover {
-  background: #282828;
-}
-
-.card-img {
+/* zona in cui vivono la pila e il tasto +, centrati in verticale */
+.stack-area {
+  flex: 1;
+  min-height: 0;
   width: 100%;
-  aspect-ratio: 1;
-  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* PILA STILE LIBRERIA DI VINILI */
+.playlist-stack {
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+.stack-empty {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #000;
-  font-weight: bold;
   text-align: center;
-  padding: 10px;
-  margin-bottom: 12px;
-  background-size: cover;
-  background-position: center;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  color: #8a8a8a;
+  font-size: 14px;
 }
 
-.card-title {
-  font-size: 14px;
-  font-weight: 700;
+/* CARTA DELLA PILA: PLAYLIST QUADRATA, SOLO IMMAGINE */
+.stack-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 10px;
+  cursor: pointer;
+  transform-origin: center;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
+  transition:
+    transform 0.4s cubic-bezier(0.22, 0.8, 0.3, 1),
+    opacity 0.3s ease,
+    filter 0.3s ease;
+  will-change: transform;
+}
+
+.playlist-card {
+  background-size: cover;
+  background-position: center;
+  background-color: #282828;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 56px;
+  color: rgba(0, 0, 0, 0.35);
+}
+
+/* COLORI DI DEFAULT PER LE PLAYLIST SENZA IMMAGINE */
+.pink-bg-1 { background-image: linear-gradient(135deg, #ff9ac1, #ff6fa5); }
+.pink-bg-2 { background-image: linear-gradient(135deg, #ffc2d9, #ff8fb8); }
+.pink-bg-3 { background-image: linear-gradient(135deg, #f7a8ff, #d86fe8); }
+.pink-bg-4 { background-image: linear-gradient(135deg, #ffd1a8, #ff9f7a); }
+
+/* TASTO + SOTTO LA PILA: SOLO ICONA, CON UN PO' DI PROFONDITA' */
+.add-playlist-btn {
+  margin-top: 22px;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  outline: none;
+  cursor: pointer;
+}
+
+.add-playlist-btn img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  opacity: 0.9;
+  filter:
+    drop-shadow(0 -1px 0 rgba(255, 255, 255, 0.14))
+    drop-shadow(0 3px 3px rgba(0, 0, 0, 0.9))
+    drop-shadow(0 8px 10px rgba(0, 0, 0, 0.6));
+  transition: transform 0.2s ease, filter 0.2s ease, opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.add-playlist-btn:hover img {
+  opacity: 1;
+  transform: translateY(-2px) scale(1.08);
+  filter:
+    drop-shadow(0 -1px 0 rgba(255, 255, 255, 0.2))
+    drop-shadow(0 5px 4px rgba(0, 0, 0, 0.9))
+    drop-shadow(0 12px 14px rgba(0, 0, 0, 0.6));
+}
+
+.add-playlist-btn:active img {
+  transform: translateY(1px) scale(0.95);
+  filter:
+    drop-shadow(0 -1px 0 rgba(255, 255, 255, 0.1))
+    drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+}
+
+/* =========================================================
+   MENU CONTESTUALE (TASTO DESTRO)
+   ========================================================= */
+.context-menu {
+  position: fixed;
+  z-index: 20000;
+  min-width: 148px;
+  padding: 4px;
+  background: #1b1b1b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-3px) scale(0.97);
+  transform-origin: top left;
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease,
+    visibility 0s linear 0.16s;
+}
+
+.context-menu.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.context-menu div {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #e6e6e6;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.context-menu div:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.context-menu div.danger {
+  color: #e5736f;
+}
+
+.context-menu div.danger:hover {
+  background: rgba(229, 115, 111, 0.12);
+}
+
+/* =========================================================
+   FINESTRE (crea/modifica playlist, conferme, messaggi)
+   ========================================================= */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0s linear 0.2s;
+}
+
+.modal-overlay.open {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+/* la conferma sta sopra tutto il resto */
+#confirm-modal {
+  z-index: 10500;
+}
+
+.modal-box {
+  width: 340px;
+  max-width: 90%;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: #161616;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.6);
+  transform: translateY(10px) scale(0.98);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.modal-overlay.open .modal-box {
+  transform: none;
+}
+
+.modal-box h3 {
+  font-size: 16px;
+  font-weight: 600;
   color: #ffffff;
+}
+
+.confirm-text {
+  margin-top: -8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #a0a0a0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field > label {
+  font-size: 12px;
+  color: #8a8a8a;
+}
+
+.field input[type="text"] {
+  padding: 10px 12px;
+  background: #1f1f1f;
+  border: 1px solid #2c2c2c;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s;
+}
+
+.field input[type="text"]:focus {
+  border-color: rgba(255, 247, 171, 0.6);
+}
+
+.cover-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cover-preview {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background-color: #1f1f1f;
+  background-size: cover;
+  background-position: center;
+  border: 1px solid #2c2c2c;
+}
+
+.cover-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cover-btn {
+  padding: 6px 12px;
+  font-size: 13px;
+  color: #e6e6e6;
+  border: 1px solid #2c2c2c;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.cover-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: #3a3a3a;
+}
+
+#file-chosen-name {
+  max-width: 190px;
+  font-size: 11px;
+  color: #8a8a8a;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.card-subtitle {
-  font-size: 12px;
-  color: #a7a7a7;
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
   margin-top: 4px;
 }
 
-/* UPLOAD IMAGE CONTAINER NELLA MODAL */
-.file-upload-container {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  text-align: left;
-}
-
-.file-upload-label {
-  background: #242424;
-  color: #fff;
-  padding: 10px 14px;
-  border-radius: 8px;
+.modal-btn {
+  padding: 9px 16px;
   font-size: 13px;
+  font-weight: 600;
+  color: #e6e6e6;
+  background: transparent;
+  border: 1px solid #2c2c2c;
+  border-radius: 8px;
+  outline: none;
   cursor: pointer;
-  text-align: center;
-  border: 1px dashed #FFF7AB;
-  transition: background 0.2s;
+  transition: background 0.15s, opacity 0.15s;
 }
 
-.file-upload-label:hover {
-  background: #333333;
+.modal-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.modal-btn.primary {
+  color: #000000;
+  background: #FFF7AB;
+  border-color: #FFF7AB;
+}
+
+.modal-btn.primary:hover {
+  background: #ece49a;
+}
+
+/* pulsante di conferma per azioni distruttive (es. elimina) */
+.modal-btn.primary.danger {
+  color: #1a0b0b;
+  background: #e5736f;
+  border-color: #e5736f;
+}
+
+.modal-btn.primary.danger:hover {
+  background: #d8625e;
+}
+
+.modal-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* BARRA DI RIPRODUZIONE IN BASSO */
@@ -320,7 +679,6 @@ input {
   justify-content: center;
 }
 
-/* PLAY BUTTON IN GIALLO/ARANCIONE ACCESO */
 .play-pause-btn {
   background: #FFF7AB !important;
   width: 36px;
@@ -400,11 +758,6 @@ input {
   box-shadow: 0 16px 32px rgba(0, 0, 0, 0.7);
   text-align: center;
   border: 1px solid #282828;
-}
-
-.auth-box h2 {
-  color: #FFF7AB;
-  font-size: 26px;
 }
 
 .auth-box p {
@@ -493,45 +846,39 @@ input {
     gap: 8px;
   }
 
+  /* su telefono la barra laterale diventa una barra orizzontale */
   .sidebar {
     width: 100%;
-    height: 50px;
+    height: 56px;
     flex-direction: row;
     justify-content: center;
-    padding-top: 0;
-    gap: 10px;
-    background: #121212;
+    align-items: center;
+    padding: 0;
+    gap: 14px;
   }
 
-  .side-btn {
-    width: 40px;
-    height: 40px;
+  .nav-divider {
+    width: 1px;
+    height: 28px;
+  }
+
+  /* nella schermata Playlist il contenuto vuoto non serve */
+  .main-body.view-playlists .content {
+    display: none;
   }
 
   .content {
-    padding: 16px;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    background: #121212;
+    border-radius: 8px;
   }
 
-  .cards-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
-  }
-
-  .card {
-    padding: 10px;
-    background: #181818;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-  }
-
-  .card-img {
+  .playlist-panel {
+    --size: min(48vw, 200px);
     width: 100%;
-    aspect-ratio: 1 / 1;
-    height: auto;
+    flex: 1;
+    min-height: 0;
+    margin-left: 0;
+    border-radius: 8px;
+    padding: 16px;
   }
 
   .player-bar-floating {

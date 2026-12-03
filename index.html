@@ -14,27 +14,26 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Candy!" />
     <link rel="apple-touch-icon" href="icons/app-icon.png" />
-    
+
     <link rel="stylesheet" href="styles.css" />
     <script type="module" src="main.js" defer></script>
   </head>
   <body>
     <div class="app-container">
-      
+
       <!-- SCHERMATA DI LOGIN / REGISTRAZIONE -->
       <div id="auth-screen" class="auth-overlay">
         <div class="auth-box">
-          <h2>Candy! 🍥</h2>
           <p id="auth-subtitle">Accedi per ascoltare la musica con gli amici</p>
-          
+
           <input type="text" id="auth-username" placeholder="Nome utente (solo registrazione)" style="display: none;" />
           <input type="email" id="auth-email" placeholder="La tua email" />
           <input type="password" id="auth-password" placeholder="Password (min. 6 caratteri)" />
-          
+
           <p id="auth-error" class="error-msg"></p>
-          
+
           <button id="auth-submit-btn" class="primary-btn">Accedi</button>
-          
+
           <p class="switch-auth">
             <span id="switch-text">Non hai un account?</span>
             <a href="#" id="switch-mode-btn">Registrati</a>
@@ -42,27 +41,51 @@
         </div>
       </div>
 
-      <!-- FINESTRELLA (MODAL) CREA PLAYLIST CON NOME E IMMAGINE -->
-      <div id="playlist-modal" class="auth-overlay" style="display: none; z-index: 10000;">
-        <div class="auth-box">
-          <h3>Nuova Playlist 🌟</h3>
-          <p>Personalizza la tua raccolta musicale</p>
-          
-          <input type="text" id="new-playlist-name" placeholder="Nome playlist (es. Preferite...)" />
-          
-          <div class="file-upload-container">
-            <label for="new-playlist-image" class="file-upload-label">
-              📁 Scegli immagine copertina
-            </label>
-            <input type="file" id="new-playlist-image" accept="image/*" style="display: none;" />
-            <span id="file-chosen-name" style="font-size: 11px; color: #a7a7a7;">Nessun file selezionato</span>
+      <!-- FINESTRA CREA / MODIFICA PLAYLIST -->
+      <div id="playlist-modal" class="modal-overlay">
+        <div class="modal-box">
+          <h3 id="modal-title">Nuova playlist</h3>
+
+          <div class="field">
+            <label for="new-playlist-name">Nome</label>
+            <input type="text" id="new-playlist-name" placeholder="Es. Preferite" autocomplete="off" />
           </div>
 
-          <div style="display: flex; gap: 10px; margin-top: 5px;">
-            <button id="cancel-playlist-btn" class="primary-btn" style="background: #2a2a2a; color: #fff; flex: 1;">Annulla</button>
-            <button id="save-playlist-btn" class="primary-btn" style="flex: 1;">Crea</button>
+          <div class="field">
+            <label>Copertina</label>
+            <div class="cover-row">
+              <div id="cover-preview" class="cover-preview"></div>
+              <div class="cover-side">
+                <label for="new-playlist-image" class="cover-btn">Scegli immagine</label>
+                <span id="file-chosen-name">Nessun file selezionato</span>
+              </div>
+              <input type="file" id="new-playlist-image" accept="image/*" hidden />
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button id="cancel-playlist-btn" class="modal-btn">Annulla</button>
+            <button id="save-playlist-btn" class="modal-btn primary">Crea</button>
           </div>
         </div>
+      </div>
+
+      <!-- FINESTRA DI CONFERMA / MESSAGGIO (sostituisce confirm() e alert() del browser) -->
+      <div id="confirm-modal" class="modal-overlay">
+        <div class="modal-box">
+          <h3 id="confirm-title"></h3>
+          <p id="confirm-text" class="confirm-text"></p>
+          <div class="modal-actions">
+            <button id="confirm-cancel" class="modal-btn">Annulla</button>
+            <button id="confirm-ok" class="modal-btn primary">Conferma</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MENU CONTESTUALE (TASTO DESTRO) -->
+      <div id="custom-context-menu" class="context-menu">
+        <div id="ctx-edit">Modifica</div>
+        <div id="ctx-delete" class="danger">Elimina</div>
       </div>
 
       <!-- BARRA SUPERIORE -->
@@ -86,23 +109,42 @@
       </header>
 
       <!-- CORPO CENTRALE -->
-      <div class="main-body">
-        <!-- SIDEBAR SINISTRA -->
-        <aside class="sidebar">
-          <button class="side-btn" id="btn-new-playlist" title="Crea playlist"><img src="icons/aggiungi.png" alt="Nuova playlist" class="png-icon" /></button>
+      <div class="main-body view-home" id="main-body">
+        <!-- BARRA LATERALE SINISTRA: HOME | PLAYLIST -->
+        <aside class="sidebar" id="sidebar">
+          <div class="nav-highlight" id="nav-highlight"></div>
+
+          <button class="nav-btn active" data-view="home" title="Home">
+            <img src="icons/home.png" alt="Home" />
+          </button>
+
+          <div class="nav-divider"></div>
+
+          <button class="nav-btn" data-view="playlists" title="Playlist">
+            <img src="icons/playlist.png" alt="Playlist" />
+          </button>
         </aside>
 
-        <!-- CONTENUTO PRINCIPALE -->
+        <!-- CONTENUTO PRINCIPALE (la home per ora e' vuota) -->
         <main class="content">
-          <section class="section">
-            <div class="section-title">
-              <h2>Le tue Playlist</h2>
-            </div>
-
-            <!-- CARDS DELLE PLAYLIST -->
-            <div class="cards-grid" id="playlists-grid"></div>
-          </section>
         </main>
+
+        <!-- PANNELLO PLAYLIST A DESTRA (visibile solo nella schermata Playlist) -->
+        <aside class="playlist-panel">
+          <div class="section-title">
+            <h2>Le tue Playlist</h2>
+          </div>
+
+          <div class="stack-area">
+            <!-- Pila di playlist -->
+            <div class="playlist-stack" id="playlists-column"></div>
+
+            <!-- Tasto + sotto la pila -->
+            <button class="add-playlist-btn" id="add-playlist-btn" title="Nuova playlist">
+              <img src="icons/aggiungi.png" alt="Nuova playlist" />
+            </button>
+          </div>
+        </aside>
       </div>
 
       <!-- BARRA DI RIPRODUZIONE IN BASSO -->
