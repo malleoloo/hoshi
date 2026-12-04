@@ -125,6 +125,18 @@
           </button>
         </aside>
 
+        <!-- LISTA CANZONI DELLA PLAYLIST SELEZIONATA -->
+        <aside class="songs-panel" id="songs-panel">
+          <div class="songs-header">
+            <div class="songs-heading">
+              <h2 id="songs-title">Brani</h2>
+              <span id="songs-count" class="songs-count">0 brani</span>
+            </div>
+            <button class="songs-close" id="songs-close" aria-label="Chiudi lista">&times;</button>
+          </div>
+          <div class="songs-list" id="songs-list"></div>
+        </aside>
+
         <main class="content">
           <!-- PLAYER A VINILE -->
           <div class="vinyl-player" id="vinyl-player">
@@ -188,6 +200,7 @@
         <aside class="playlist-panel">
           <div class="section-title">
             <h2>Le tue Playlist</h2>
+            <button class="songs-open-btn" id="songs-open-btn">Brani</button>
           </div>
 
           <div class="stack-area">
