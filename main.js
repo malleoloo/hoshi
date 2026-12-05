@@ -34,12 +34,34 @@ document.addEventListener('DOMContentLoaded', () => {
     // Tienila sopra i 768px di larghezza, altrimenti compare il layout da telefono.
     const MIN_LARGHEZZA = 900;
     const MIN_ALTEZZA = 600;
+    const tauriDpi = window.__TAURI__.dpi || window.__TAURI__.window || {};
+    const LogicalSize = tauriDpi.LogicalSize;
+
+    // Piano B: se il sistema non accetta il limite, rimette la finestra alla misura minima
+    let pianoBAttivo = false;
+    function attivaPianoB() {
+      if (pianoBAttivo || !LogicalSize) return;
+      pianoBAttivo = true;
+      const forza = () => {
+        const w = Math.max(window.innerWidth, MIN_LARGHEZZA);
+        const h = Math.max(window.innerHeight, MIN_ALTEZZA);
+        if (w !== window.innerWidth || h !== window.innerHeight) {
+          appWindow.setSize(new LogicalSize(w, h)).catch((err) => console.warn('setSize non permesso:', err));
+        }
+      };
+      window.addEventListener('resize', forza);
+      forza();
+    }
+
     try {
-      const dpi = window.__TAURI__.dpi || window.__TAURI__.window;
-      if (dpi && dpi.LogicalSize) {
-        appWindow.setMinSize(new dpi.LogicalSize(MIN_LARGHEZZA, MIN_ALTEZZA)).catch(() => {});
-      }
-    } catch (_) {}
+      appWindow.setMinSize(new LogicalSize(MIN_LARGHEZZA, MIN_ALTEZZA)).catch((err) => {
+        console.warn('setMinSize non permesso (manca il permesso in capabilities?):', err);
+        attivaPianoB();
+      });
+    } catch (err) {
+      console.warn('setMinSize non disponibile:', err);
+      attivaPianoB();
+    }
   }
 
   // INIZIALIZZA SUPABASE
@@ -67,6 +89,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Layout telefono: playlist scorrevoli in orizzontale, highlight che sale/scende
     const mobileMQ = window.matchMedia('(max-width: 768px)');
     const isMobile = () => mobileMQ.matches;
+    mobileMQ.addEventListener('change', () => updateStack());
 
     let isRegisterMode = false;
     let currentUser = null;
@@ -155,8 +178,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const volThumb = document.getElementById('vp-vol-thumb');
     const volHit = document.getElementById('vp-vol-hit');
 
-    // Telefono: tempo che manca
+    // Telefono: arco attorno al disco (coordinate dell'SVG: il raggio del disco è 114)
     const timeRemainingElM = document.getElementById('mp-time-remaining');
+    const arcSvgM = document.getElementById('mp-arc');
+    const arcFillM = document.getElementById('mp-fill');
+    const arcThumbM = document.getElementById('mp-thumb');
+    const arcHitM = document.getElementById('mp-hit');
+    // angoli (gradi) dei due estremi dell'arco: più sono vicini a 90, più l'arco è corto
+    const ARC = { cx: 138, cy: 136, r: 124, sinistra: 155, destra: 25 };
 
     // Curva del volume: la posizione dello slider viene elevata a questa potenza.
     // 2 = quadratica (fine barra = 100%, la parte bassa sale piano). Più è alta, più è graduale.
@@ -725,6 +754,54 @@ const added = risposta.added;
     // =====================================================
     // GESTIONE RIPRODUZIONE AUDIO E CANZONI
     // =====================================================
+    // Tenere premuto (telefono) = come il tasto destro sul PC
+    let bloccaClickFino = 0;
+    document.addEventListener('click', (e) => {
+      // dopo una pressione lunga il click di rilascio non deve chiudere il menu o selezionare
+      if (Date.now() < bloccaClickFino) {
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    }, true);
+
+    function aggiungiLongPress(el, alPressioneLunga) {
+      const DURATA = 500;
+      const TOLLERANZA = 10;
+      let timer = null;
+      let scattato = false;
+      let x0 = 0;
+      let y0 = 0;
+
+      const annulla = () => { clearTimeout(timer); timer = null; };
+
+      el.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) { annulla(); return; }
+        scattato = false;
+        x0 = e.touches[0].clientX;
+        y0 = e.touches[0].clientY;
+        timer = setTimeout(() => {
+          timer = null;
+          scattato = true;
+          if (navigator.vibrate) navigator.vibrate(15);
+          alPressioneLunga(x0, y0);
+        }, DURATA);
+      }, { passive: true });
+
+      el.addEventListener('touchmove', (e) => {
+        const t = e.touches[0];
+        if (Math.hypot(t.clientX - x0, t.clientY - y0) > TOLLERANZA) annulla();
+      }, { passive: true });
+
+      el.addEventListener('touchend', () => {
+        annulla();
+        if (scattato) {
+          bloccaClickFino = Date.now() + 450;
+          scattato = false;
+        }
+      });
+      el.addEventListener('touchcancel', annulla);
+    }
+
     function ordinaBrani(lista) {
       return (lista || []).slice().sort((a, b) =>
         String(a.created_at || '').localeCompare(String(b.created_at || ''))
@@ -878,6 +955,10 @@ const added = risposta.added;
           branoMenu = song;
           apriMenuBrano(e.clientX, e.clientY);
         });
+        aggiungiLongPress(row, (x, y) => {
+          branoMenu = song;
+          apriMenuBrano(x, y);
+        });
         songsList.appendChild(row);
       });
 
@@ -920,7 +1001,6 @@ const added = risposta.added;
 
       isPlaying = true;
       caricaTraccia(index);
-      if (isMobile()) chiudiListaCanzoni();
     }
 
     function apriListaCanzoni() {
@@ -1101,11 +1181,20 @@ const added = risposta.added;
       if (arcThumb) arcThumb.style.left = `${p * 100}%`;
       if (timeRemainingEl) timeRemainingEl.textContent = formatoTempo(Math.max(0, durata));
       // telefono
+      if (arcFillM) {
+        arcFillM.style.strokeDasharray = `${p * 100} 200`;
+        arcFillM.style.visibility = p <= 0.001 ? 'hidden' : 'visible';
+      }
+      if (arcThumbM) {
+        const th = (ARC.sinistra - p * (ARC.sinistra - ARC.destra)) * Math.PI / 180;
+        arcThumbM.setAttribute('cx', (ARC.cx + ARC.r * Math.cos(th)).toFixed(2));
+        arcThumbM.setAttribute('cy', (ARC.cy - ARC.r * Math.sin(th)).toFixed(2));
+      }
       if (timeRemainingElM) timeRemainingElM.textContent = '-' + formatoTempo(Math.max(0, durata - corrente));
       timeCurrentEl.textContent = formatoTempo(corrente);
     }
 
-    const scrub = { attivo: false, diretto: false, eraInRiproduzione: false, targetSec: 0, visPos: 0 };
+    const scrub = { attivo: false, eraInRiproduzione: false, targetSec: 0, visPos: 0 };
     let progressoTrascinato = 0;
 
     audioElement.addEventListener('timeupdate', () => {
@@ -1130,9 +1219,7 @@ const added = risposta.added;
       const dt = Math.min((t - spinUltimoT) / 1000, 0.1);
       spinUltimoT = t;
 
-      if (scrub.attivo && scrub.diretto) {
-        // telefono: il disco segue il dito (l'angolo lo aggiorna muoviScrubDisco)
-      } else if (scrub.attivo) {
+      if (scrub.attivo) {
         const prima = scrub.visPos;
         scrub.visPos += (scrub.targetSec - scrub.visPos) * (1 - Math.exp(-dt / 0.06));
         const max = 1500 * dt;
@@ -1267,16 +1354,24 @@ const added = risposta.added;
     // posizione (0..1) del puntatore: lungo la barra (PC) o lungo l'arco (telefono)
     function progressoDaEvento(e) {
       const el = e.currentTarget || arcHit;
+      if (arcHitM && el === arcHitM && arcSvgM) {
+        const r = arcSvgM.getBoundingClientRect();
+        const k = r.width / 276;
+        const x = (e.clientX - r.left) / k - ARC.cx;
+        const y = (e.clientY - r.top) / k - ARC.cy;
+        let th = Math.atan2(-y, x) * 180 / Math.PI;
+        if (th < -90) th += 360;
+        return clamp01((ARC.sinistra - th) / (ARC.sinistra - ARC.destra));
+      }
       const r = el.getBoundingClientRect();
       return clamp01((e.clientX - r.left) / r.width);
     }
 
-    function iniziaScrub(diretto = false) {
+    function iniziaScrub() {
       const d = audioElement.duration;
       if (!d || !isFinite(d)) return false;
 
       scrub.attivo = true;
-      scrub.diretto = diretto;
       scrub.eraInRiproduzione = !audioElement.paused;
       scrub.targetSec = scrub.visPos = audioElement.currentTime;
       progressoTrascinato = audioElement.currentTime / d;
@@ -1310,7 +1405,6 @@ const added = risposta.added;
     function finisciScrub() {
       if (!scrub.attivo) return;
       scrub.attivo = false;
-      scrub.diretto = false;
 
       const d = audioElement.duration;
       if (d && isFinite(d)) audioElement.currentTime = progressoTrascinato * d;
@@ -1333,72 +1427,33 @@ const added = risposta.added;
       aggiornaUIRiproduzione();
     }
 
-    // Telefono: il disco ruota col dito. GIRI_PER_BRANO = quanti giri servono per percorrere tutto il brano.
-    const GIRI_PER_BRANO = 3;
-
-    function muoviScrubDisco(deltaGradi) {
-      const d = audioElement.duration;
-      if (!d || !isFinite(d)) return;
-      const prima = progressoTrascinato;
-      progressoTrascinato = clamp01(prima + deltaGradi / 360 / GIRI_PER_BRANO);
-      // il disco gira solo quanto il brano si è davvero spostato (si ferma a inizio/fine)
-      angolo += (progressoTrascinato - prima) * 360 * GIRI_PER_BRANO;
-      if (vinylEl) vinylEl.style.transform = `rotate(${angolo % 360}deg)`;
-
-      aggiornaProgresso(progressoTrascinato, progressoTrascinato * d, d);
-      scrub.targetSec = progressoTrascinato * d;
-      if (scratch.data) scratch.target = progressoTrascinato * (scratch.data.length - 1);
-    }
-
-    // Gesti: tocco = play/pausa · due dita = casuale · swipe destra/sinistra = precedente/successiva
-    // swipe in basso = ripeti (playlist -> brano -> spento) · tieni premuto e ruota = scorri nel brano
+    // Gesti sul disco (telefono): tocco = play/pausa · due dita = casuale
+    // swipe destra/sinistra = precedente/successiva · swipe in basso = ripeti (playlist -> brano -> spento)
     (() => {
       const scena = document.getElementById('mp-scene');
-      const disco = document.getElementById('mp-vinyl');
-      const player = document.getElementById('mobile-player');
-      if (!scena || !disco || !player) return;
+      if (!scena) return;
 
       const SOGLIA_MOVIMENTO = 12; // px: oltre questo non è più un tocco
-      const ATTESA_PRESA = 220;    // ms: tieni premuto per "afferrare" il disco
-      const SOGLIA_SCRUB = 8;      // px di movimento dopo la presa per iniziare a ruotare
       const SOGLIA_SWIPE = 50;     // px
 
       const punti = new Map();
       let g = null;
 
-      function angoloDito(e) {
-        const r = disco.getBoundingClientRect();
-        const dx = e.clientX - (r.left + r.width / 2);
-        const dy = e.clientY - (r.top + r.height / 2);
-        if (Math.hypot(dx, dy) < 24) return null; // troppo vicino al centro
-        return Math.atan2(dy, dx) * 180 / Math.PI;
-      }
-
       function chiudiGesto() {
-        if (g) clearTimeout(g.timer);
-        player.classList.remove('grabbed');
         punti.clear();
         g = null;
       }
 
       scena.addEventListener('pointerdown', (e) => {
+        if (scrub.attivo) return;
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         try { scena.setPointerCapture(e.pointerId); } catch (_) {}
         punti.set(e.pointerId, { x0: e.clientX, y0: e.clientY });
 
         if (punti.size === 1) {
-          g = { x0: e.clientX, y0: e.clientY, t0: performance.now(), mosso: false, presa: false, multi: false, scrub: false, angPrec: null, timer: null };
-          g.timer = setTimeout(() => {
-            if (!g || g.mosso || g.multi) return;
-            g.presa = true;
-            player.classList.add('grabbed');
-            if (navigator.vibrate) navigator.vibrate(12);
-          }, ATTESA_PRESA);
+          g = { x0: e.clientX, y0: e.clientY, t0: performance.now(), mosso: false, multi: false };
         } else if (g) {
           g.multi = true;
-          clearTimeout(g.timer);
-          player.classList.remove('grabbed');
-          if (g.scrub) { finisciScrub(); g.scrub = false; }
         }
         e.preventDefault();
       });
@@ -1406,43 +1461,8 @@ const added = risposta.added;
       scena.addEventListener('pointermove', (e) => {
         const p = punti.get(e.pointerId);
         if (!p || !g) return;
-
-        if (g.multi) {
-          if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 25) g.mosso = true;
-          return;
-        }
-
-        if (g.scrub) {
-          const a = angoloDito(e);
-          if (a === null) return;
-          if (g.angPrec === null) { g.angPrec = a; return; }
-          let d = a - g.angPrec;
-          if (d > 180) d -= 360;
-          else if (d < -180) d += 360;
-          g.angPrec = a;
-          muoviScrubDisco(d);
-          return;
-        }
-
-        const dist = Math.hypot(e.clientX - g.x0, e.clientY - g.y0);
-        if (g.presa) {
-          if (dist > SOGLIA_SCRUB) {
-            if (iniziaScrub(true)) {
-              g.scrub = true;
-              g.angPrec = angoloDito(e);
-            } else {
-              g.presa = false;
-              g.mosso = true;
-              player.classList.remove('grabbed');
-            }
-          }
-          return;
-        }
-
-        if (dist > SOGLIA_MOVIMENTO) {
-          g.mosso = true;
-          clearTimeout(g.timer);
-        }
+        const soglia = g.multi ? 25 : SOGLIA_MOVIMENTO;
+        if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > soglia) g.mosso = true;
       });
 
       function fineGesto(e) {
@@ -1461,13 +1481,10 @@ const added = risposta.added;
           return;
         }
 
-        clearTimeout(g.timer);
         const dx = e.clientX - g.x0;
         const dy = e.clientY - g.y0;
 
-        if (g.scrub) {
-          finisciScrub();
-        } else if (!annullato) {
+        if (!annullato) {
           if (!g.mosso) {
             togglePlay();
           } else if (Math.abs(dx) >= SOGLIA_SWIPE && Math.abs(dx) > Math.abs(dy) * 1.2) {
@@ -1483,9 +1500,10 @@ const added = risposta.added;
       scena.addEventListener('pointercancel', fineGesto);
     })();
 
-    [arcHit].forEach((hit) => {
+    [arcHit, arcHitM].forEach((hit) => {
       if (!hit) return;
       hit.addEventListener('pointerdown', (e) => {
+        e.stopPropagation(); // sull'arco non valgono i gesti del disco
         if (!iniziaScrub()) return;
         hit.setPointerCapture(e.pointerId);
         muoviScrub(e);
@@ -1603,6 +1621,11 @@ const added = risposta.added;
           apriMenuContestuale(e.clientX, e.clientY);
         });
 
+        aggiungiLongPress(card, (x, y) => {
+          activeContextMenuPlaylistId = pl.id;
+          apriMenuContestuale(x, y);
+        });
+
         playlistsColumn.appendChild(card);
         cardElements.push(card);
       });
@@ -1618,10 +1641,10 @@ const added = risposta.added;
       const size = playlistsColumn.offsetWidth;
       if (size === 0) return;
 
-      const horizontal = true; // le playlist scorrono sempre in orizzontale (PC e telefono)
+      const horizontal = !isMobile(); // PC: in orizzontale · telefono: in verticale, a destra
       const peek = size * PEEK_RATIO;
       const step = peek - (size * SHRINK) / 2;
-      const area = playlistsColumn.parentElement.clientWidth;
+      const area = horizontal ? playlistsColumn.parentElement.clientWidth : playlistsColumn.parentElement.clientHeight;
 
       const maxLevels = Math.max(0, Math.floor((area - size) / (2 * step)));
       const L = Math.min(MAX_VISIBLE, cardElements.length - 1, maxLevels);
@@ -1721,8 +1744,9 @@ const added = risposta.added;
         touchStartY = null;
         touchStartX = null;
 
-        const delta = dx;
-        const trasversale = dy;
+        const verticale = isMobile();
+        const delta = verticale ? dy : dx;
+        const trasversale = verticale ? dx : dy;
         if (Math.abs(delta) < 30 || Math.abs(delta) < Math.abs(trasversale)) return;
         let dir = delta < 0 ? 1 : -1;
         if (WHEEL_INVERT) dir = -dir;

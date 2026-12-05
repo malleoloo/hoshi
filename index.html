@@ -142,7 +142,6 @@
                   <img src="icons/aggiungi.png" alt="Nuova playlist" />
                 </button>
               </div>
-              <button class="songs-open-btn" id="songs-open-btn">Brani</button>
             </div>
 
             <div class="stack-area">
@@ -157,7 +156,6 @@
                 <h2 id="songs-title">Brani</h2>
                 <span id="songs-count" class="songs-count">0 brani</span>
               </div>
-              <button class="songs-close" id="songs-close" aria-label="Chiudi lista">&times;</button>
             </div>
             <div class="songs-list" id="songs-list"></div>
           </aside>
@@ -222,7 +220,7 @@
 
           </div>
 
-          <!-- PLAYER PER TELEFONO: solo il disco, si comanda a gesti -->
+          <!-- PLAYER PER TELEFONO: disco con arco della durata + gesti -->
           <div class="mobile-player" id="mobile-player">
             <div class="mp-scene" id="mp-scene">
 
@@ -230,27 +228,31 @@
                 <div class="mp-label"><span class="mp-hole"></span></div>
               </div>
 
-              <div class="mp-hud">
-                <div class="mp-times">
-                  <span id="mp-time-current">0:00</span>
-                  <span id="mp-time-remaining">-0:00</span>
-                </div>
+              <!-- arco della durata, attaccato al disco (non gira) -->
+              <svg class="mp-arc" id="mp-arc" viewBox="0 0 276 136">
+                <path class="mp-track" d="M25.62 83.6 A124 124 0 0 1 250.38 83.6" />
+                <path class="mp-fill" id="mp-fill" pathLength="100" d="M25.62 83.6 A124 124 0 0 1 250.38 83.6" />
+                <path class="mp-hit" id="mp-hit" d="M25.62 83.6 A124 124 0 0 1 250.38 83.6" />
+                <circle class="mp-thumb" id="mp-thumb" cx="25.62" cy="83.6" r="7" />
+              </svg>
 
-                <div class="mp-meta">
-                  <span class="mp-title" id="mp-title">Nessuna canzone</span>
-                  <span class="mp-artist" id="mp-artist">Scegli una playlist</span>
-                </div>
-
-                <!-- indicatori: si accendono solo se la modalità è attiva -->
-                <div class="mp-status">
-                  <span class="mp-toggle" id="mp-shuffle" aria-label="Casuale">
-                    <svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
-                  </span>
-                  <span class="mp-toggle mp-repeat" id="mp-repeat" data-mode="off" aria-label="Ripeti">
-                    <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
-                  </span>
-                </div>
+              <!-- titolo e artista sul lato superiore del disco -->
+              <div class="mp-meta">
+                <span class="mp-title" id="mp-title">Nessuna canzone</span>
+                <span class="mp-artist" id="mp-artist">Scegli una playlist</span>
               </div>
+
+              <!-- durata ai lati dell'etichetta gialla (fermi, non girano) -->
+              <span class="mp-time mp-time-cur" id="mp-time-current">0:00</span>
+              <span class="mp-time mp-time-rem" id="mp-time-remaining">-0:00</span>
+
+              <!-- indicatori: si accendono solo se la modalità è attiva -->
+              <span class="mp-toggle mp-ind-l" id="mp-shuffle" aria-label="Casuale">
+                <svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+              </span>
+              <span class="mp-toggle mp-repeat mp-ind-r" id="mp-repeat" data-mode="off" aria-label="Ripeti">
+                <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+              </span>
 
               <div class="mp-toast" id="mp-toast"></div>
             </div>
