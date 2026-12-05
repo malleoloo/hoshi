@@ -83,7 +83,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const SHRINK = 0.05;
     const WHEEL_COOLDOWN = 120;
     const ADD_SPACE = 66;
-    const ADD_SPACE_H = 60; // spazio del tasto "+" accanto alle playlist (PC)
+    const ADD_SPACE_H = 48; // spazio del tasto "+" accanto alle playlist (PC)
     const STORAGE_BUCKET = 'music-files';
 
     // Layout telefono: playlist scorrevoli in orizzontale, highlight che sale/scende
@@ -185,7 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const arcThumbM = document.getElementById('mp-thumb');
     const arcHitM = document.getElementById('mp-hit');
     // angoli (gradi) dei due estremi dell'arco: più sono vicini a 90, più l'arco è corto
-    const ARC = { cx: 138, cy: 136, r: 124, sinistra: 155, destra: 25 };
+    const ARC = { cx: 138, cy: 136, r: 124, sinistra: 135, destra: 45 };
 
     // Curva del volume: la posizione dello slider viene elevata a questa potenza.
     // 2 = quadratica (fine barra = 100%, la parte bassa sale piano). Più è alta, più è graduale.
@@ -462,6 +462,36 @@ const added = risposta.added;
     }
 
     navButtons.forEach(btn => btn.addEventListener('click', () => selezionaNav(btn)));
+
+    // Telefono: scorri sulla parte centrale dello schermo (non sul disco né sulle playlist)
+    // Playlist -> scorri a sinistra -> Home · Home -> scorri a destra -> Playlist
+    (() => {
+      const SOGLIA = 70;
+      let x0 = 0;
+      let y0 = 0;
+      let valido = false;
+      const vaiA = (nome) => selezionaNav(navButtons.find((b) => b.dataset.view === nome));
+
+      mainBody.addEventListener('touchstart', (e) => {
+        valido = isMobile() && e.touches.length === 1 && !e.target.closest('.mp-scene, .playlist-panel, .sidebar');
+        if (valido) {
+          x0 = e.touches[0].clientX;
+          y0 = e.touches[0].clientY;
+        }
+      }, { passive: true });
+
+      mainBody.addEventListener('touchend', (e) => {
+        if (!valido) return;
+        valido = false;
+        const dx = e.changedTouches[0].clientX - x0;
+        const dy = e.changedTouches[0].clientY - y0;
+        if (Math.abs(dx) < SOGLIA || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+        if (currentView === 'playlists' && dx < 0) vaiA('home');
+        else if (currentView === 'home' && dx > 0) vaiA('playlists');
+      }, { passive: true });
+
+      mainBody.addEventListener('touchcancel', () => { valido = false; }, { passive: true });
+    })();
 
     function sincronizzaEvidenza(forza = false) {
       if (animandoNav && !forza) return;
@@ -1609,6 +1639,11 @@ const added = risposta.added;
           card.textContent = '♪';
         }
 
+        const nomeEl = document.createElement('span');
+        nomeEl.className = 'card-name';
+        nomeEl.textContent = pl.name;
+        card.appendChild(nomeEl);
+
         card.addEventListener('click', () => {
           selectedIndex = index;
           updateStack();
@@ -1641,10 +1676,10 @@ const added = risposta.added;
       const size = playlistsColumn.offsetWidth;
       if (size === 0) return;
 
-      const horizontal = !isMobile(); // PC: in orizzontale · telefono: in verticale, a destra
+      const horizontal = true; // le playlist scorrono sempre in orizzontale (PC e telefono)
       const peek = size * PEEK_RATIO;
       const step = peek - (size * SHRINK) / 2;
-      const area = horizontal ? playlistsColumn.parentElement.clientWidth : playlistsColumn.parentElement.clientHeight;
+      const area = playlistsColumn.parentElement.clientWidth - ADD_SPACE_H;
 
       const maxLevels = Math.max(0, Math.floor((area - size) / (2 * step)));
       const L = Math.min(MAX_VISIBLE, cardElements.length - 1, maxLevels);
@@ -1744,9 +1779,8 @@ const added = risposta.added;
         touchStartY = null;
         touchStartX = null;
 
-        const verticale = isMobile();
-        const delta = verticale ? dy : dx;
-        const trasversale = verticale ? dx : dy;
+        const delta = dx;
+        const trasversale = dy;
         if (Math.abs(delta) < 30 || Math.abs(delta) < Math.abs(trasversale)) return;
         let dir = delta < 0 ? 1 : -1;
         if (WHEEL_INVERT) dir = -dir;

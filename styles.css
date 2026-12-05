@@ -394,6 +394,11 @@ input {
   min-width: 0;
 }
 
+/* nome della playlist sopra l'immagine (solo telefono) */
+.card-name {
+  display: none;
+}
+
 .add-playlist-btn {
   margin: 0;
   width: 28px;
@@ -1004,7 +1009,7 @@ input {
     --disc: var(--sw);
     --u: calc(var(--disc) / 228);   /* 1u = 1/228 del diametro del disco */
     --hud: calc(var(--u) * 22);     /* spazio sopra il disco per l'arco */
-    --mp-visibile: 0.5;
+    --mp-visibile: 0.42;
     position: relative;
     width: 100%;
     margin-top: auto;
@@ -1204,7 +1209,7 @@ input {
     position: absolute;
     z-index: 4;
     left: 50%;
-    top: calc(var(--hud) + var(--disc) * 0.3);
+    top: calc(var(--hud) + var(--disc) * 0.24);
     transform: translate(-50%, 6px);
     padding: 7px 14px;
     border-radius: 999px;
@@ -1669,42 +1674,85 @@ input {
   }
 }
 
-/* ---------- Telefono: lista brani a sinistra, playlist a destra (in verticale, tagliate) ---------- */
+/* ---------- Telefono: playlist in orizzontale sopra, lista brani sotto ---------- */
 @media (max-width: 768px) {
   /* icone della barra in alto più piccole */
   .sidebar {
-    height: 46px;
+    height: 42px;
     gap: 12px;
   }
 
   .nav-btn {
-    width: 38px;
-    height: 38px;
-    border-radius: 12px;
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
   }
 
   .nav-btn img {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
   }
 
   .nav-highlight {
-    border-radius: 12px;
+    border-radius: 11px;
   }
 
   .nav-divider {
-    height: 22px;
+    height: 20px;
   }
 
-  /* il contenuto arriva fino al bordo destro dello schermo: le playlist ne escono un po' */
   .content {
+    flex-direction: column;
+    margin-right: 0;
+    border-radius: 8px;
+  }
+
+  .playlist-panel {
+    --size: clamp(72px, 24vw, 96px);
+    width: 100%;
+    flex: 0 0 auto;
+    min-height: 0;
+    padding: 12px 14px 6px;
+    overflow: hidden;
+    align-items: flex-start;
+  }
+
+  .stack-area {
+    flex: 0 0 auto;
+    width: 100%;
     flex-direction: row;
-    margin-right: -8px;
-    border-radius: 8px 0 0 8px;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .playlist-card {
+    font-size: 30px;
+  }
+
+  /* il nome sta sopra l'immagine, con una sfumatura scura per leggerlo */
+  .card-name {
+    display: block;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 18px 6px 5px;
+    border-radius: 0 0 10px 10px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0));
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
   }
 
   .songs-panel {
-    order: 1;
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -1713,7 +1761,7 @@ input {
   }
 
   .songs-header {
-    padding: 14px 8px 8px 16px;
+    padding: 8px 16px;
   }
 
   .songs-heading {
@@ -1726,50 +1774,11 @@ input {
   }
 
   .songs-list {
-    padding: 0 4px 12px 8px;
+    padding: 0 8px 12px;
   }
 
   .songs-empty {
     text-align: left;
     padding: 18px 12px;
-  }
-
-  .playlist-panel {
-    order: 2;
-    --size: clamp(64px, 20vw, 88px);
-    flex: 0 0 auto;
-    width: calc(var(--size) * 0.68); /* la parte visibile: il resto esce dallo schermo */
-    min-height: 0;
-    padding: 12px 0;
-    overflow: visible;
-    align-items: flex-start;
-  }
-
-  .playlist-card {
-    font-size: 28px;
-  }
-
-  .section-title,
-  .title-left {
-    display: contents;
-  }
-
-  .section-title h2 {
-    display: none;
-  }
-
-  .stack-area {
-    flex: 1;
-    min-height: 0;
-    width: 100%;
-    align-items: flex-start;
-    justify-content: center;
-  }
-
-  /* il + sta sotto le playlist */
-  .add-playlist-btn {
-    order: 2;
-    align-self: flex-start;
-    margin: 6px 0 0 calc((var(--size) * 0.68 - 28px) / 2);
   }
 }
