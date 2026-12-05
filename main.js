@@ -29,6 +29,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const btnClose = document.getElementById('btn-close');
     if (btnClose) btnClose.addEventListener('click', () => appWindow.close());
+
+    // Dimensione minima della finestra (si può ingrandire quanto si vuole).
+    // Tienila sopra i 768px di larghezza, altrimenti compare il layout da telefono.
+    const MIN_LARGHEZZA = 900;
+    const MIN_ALTEZZA = 600;
+    try {
+      const dpi = window.__TAURI__.dpi || window.__TAURI__.window;
+      if (dpi && dpi.LogicalSize) {
+        appWindow.setMinSize(new dpi.LogicalSize(MIN_LARGHEZZA, MIN_ALTEZZA)).catch(() => {});
+      }
+    } catch (_) {}
   }
 
   // INIZIALIZZA SUPABASE
@@ -124,6 +135,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const shuffleBtn = multi(dup('shuffle'));
     const repeatBtn = multi(dup('repeat'));
 
+    // Telefono: messaggio breve quando cambi modalità con un gesto
+    const toastEl = document.getElementById('mp-toast');
+    let toastTimer = null;
+    function mostraToast(testo) {
+      if (!toastEl) return;
+      toastEl.textContent = testo;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1100);
+    }
+
     // PC: barra lineare + durata totale + volume
     const timeRemainingEl = document.getElementById('vp-time-remaining');
     const arcFill = document.getElementById('vp-fill');
@@ -133,13 +155,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const volThumb = document.getElementById('vp-vol-thumb');
     const volHit = document.getElementById('vp-vol-hit');
 
-    // Telefono: arco attorno al vinile + tempo che manca
+    // Telefono: tempo che manca
     const timeRemainingElM = document.getElementById('mp-time-remaining');
-    const arcSvgM = document.getElementById('mp-arc');
-    const arcFillM = document.getElementById('mp-fill');
-    const arcThumbM = document.getElementById('mp-thumb');
-    const arcHitM = document.getElementById('mp-hit');
-    const ARC = { cx: 180, cy: 165, r: 160 };
 
     // Curva del volume: la posizione dello slider viene elevata a questa potenza.
     // 2 = quadratica (fine barra = 100%, la parte bassa sale piano). Più è alta, più è graduale.
@@ -245,38 +262,114 @@ const added = risposta.added;
   }
 }
 
-    async function riproduciTracciaProtetta(song, avviaSubito = true) {
-  try {
-    const { data: { session } } = await supabase.auth.getSession();
-    const assetId = song.audio_url.split('/').pop();
+    // ---- Scaricamento brani protetti, con cache e pre-caricamento ----
+    const MAX_CACHE_BRANI = 5;
+    const cacheBrani = new Map(); // idBrano -> { url, promise }
+    let tokenCaricamento = 0;     // ogni nuovo caricamento annulla quelli precedenti
+    let caricamentoInCorso = false;
 
-    const response = await fetch(`${SUPABASE_URL}/functions/v1/quick-handler?id=${assetId}`, {
-      headers: {
-        'Authorization': `Bearer ${session.access_token}`,
-        'apikey': SUPABASE_KEY
+    function eProtetto(song) {
+      return !!song.audio_url && song.audio_url.includes('github.com');
+    }
+
+    function idBrano(song) {
+      return song.audio_url.split('/').pop();
+    }
+
+    function potaCacheBrani() {
+      for (const [chiave, voce] of cacheBrani) {
+        if (cacheBrani.size <= MAX_CACHE_BRANI) break;
+        if (!voce.url || voce.url === audioElement.src) continue; // in download o in uso
+        URL.revokeObjectURL(voce.url);
+        cacheBrani.delete(chiave);
       }
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! status: ${response.status}`);
     }
 
-    const blob = await response.blob();
-    const objectUrl = URL.createObjectURL(blob);
+    function scaricaBrano(song) {
+      const chiave = idBrano(song);
+      const esistente = cacheBrani.get(chiave);
+      if (esistente) {
+        cacheBrani.delete(chiave);
+        cacheBrani.set(chiave, esistente); // lo segna come usato di recente
+        return esistente.promise;
+      }
 
-    audioElement.src = objectUrl;
-    if (trackNameEl) trackNameEl.textContent = song.title;
-    if (artistNameEl) artistNameEl.textContent = song.artist || 'GitHub Storage';
+      const voce = { url: null, promise: null };
+      voce.promise = (async () => {
+        const { data: { session } } = await supabase.auth.getSession();
+        const response = await fetch(`${SUPABASE_URL}/functions/v1/quick-handler?id=${chiave}`, {
+          headers: {
+            'Authorization': `Bearer ${session.access_token}`,
+            'apikey': SUPABASE_KEY
+          }
+        });
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        const blob = await response.blob();
+        voce.url = URL.createObjectURL(blob);
+        return voce.url;
+      })();
 
-    if (avviaSubito) {
-      audioElement.play();
-      isPlaying = true;
+      voce.promise.catch(() => {
+        if (cacheBrani.get(chiave) === voce) cacheBrani.delete(chiave);
+      });
+      cacheBrani.set(chiave, voce);
+      voce.promise.then(potaCacheBrani).catch(() => {});
+      return voce.promise;
     }
-  } catch (error) {
-  console.error('Errore riproduzione protetta:', error);
-  await mostraMessaggio('Errore', 'Impossibile riprodurre il brano: ' + error.message);
-  }
-}
+
+    // Scarica in anticipo il brano che verrà dopo, così parte subito
+    function prefetchProssima() {
+      if (!isPlaying || repeatMode === 'one' || ordine.length < 2) return;
+      let p = posizione + 1;
+      if (p >= ordine.length) {
+        if (repeatMode === 'off' || shuffleOn) return;
+        p = 0;
+      }
+      const prossima = playlistSongs[ordine[p]];
+      if (prossima && eProtetto(prossima)) scaricaBrano(prossima).catch(() => {});
+    }
+
+    // Carica e (se isPlaying) fa partire un brano. Il vecchio audio viene fermato SUBITO,
+    // così non si risente per un attimo il brano precedente mentre scarica quello nuovo.
+    function avviaCaricamento(song, artistaDefault = '') {
+      const mio = ++tokenCaricamento;
+      caricamentoInCorso = false;
+
+      audioElement.pause();
+      audioElement.removeAttribute('src');
+      audioElement.load();
+
+      if (trackNameEl) trackNameEl.textContent = song.title;
+      if (artistNameEl) artistNameEl.textContent = song.artist || (eProtetto(song) ? 'GitHub Storage' : artistaDefault);
+
+      const parti = (url) => {
+        audioElement.src = url;
+        if (isPlaying) {
+          const p = audioElement.play();
+          if (p && p.catch) p.catch(() => {});
+        }
+      };
+
+      if (!eProtetto(song)) {
+        parti(song.audio_url);
+        return;
+      }
+
+      caricamentoInCorso = true;
+      scaricaBrano(song)
+        .then((url) => {
+          if (mio !== tokenCaricamento) return; // nel frattempo è stato scelto un altro brano
+          caricamentoInCorso = false;
+          parti(url);
+        })
+        .catch(async (error) => {
+          if (mio !== tokenCaricamento) return;
+          caricamentoInCorso = false;
+          isPlaying = false;
+          console.error('Errore riproduzione protetta:', error);
+          await mostraMessaggio('Errore', 'Impossibile riprodurre il brano: ' + error.message);
+        });
+    }
 
     // =====================================================
     // BARRA LATERALE: HOME / PLAYLIST
@@ -488,15 +581,8 @@ const added = risposta.added;
     function riproduciSingolaTraccia(song) {
       urlInRiproduzione = song.audio_url;
       evidenziaBranoCorrente();
-      if (song.audio_url && song.audio_url.includes('github.com')) {
-        riproduciTracciaProtetta(song, true);
-      } else {
-        audioElement.src = song.audio_url;
-        if (trackNameEl) trackNameEl.textContent = song.title;
-        if (artistNameEl) artistNameEl.textContent = song.artist || 'Cloud Storage';
-        audioElement.play();
-        isPlaying = true;
-      }
+      isPlaying = true;
+      avviaCaricamento(song, 'Cloud Storage');
     }
 
     function mostraRisultatiRicerca(brani) {
@@ -882,39 +968,32 @@ const added = risposta.added;
       const song = playlistSongs[currentSongIndex];
       urlInRiproduzione = song.audio_url;
       evidenziaBranoCorrente();
+      avviaCaricamento(song);
+    }
 
-      if (song.audio_url && song.audio_url.includes('github.com')) {
-        riproduciTracciaProtetta(song, isPlaying);
-      } else {
-        audioElement.src = song.audio_url;
-        if (trackNameEl) trackNameEl.textContent = song.title;
-        if (artistNameEl) artistNameEl.textContent = song.artist;
-        
-        if (isPlaying) {
-          audioElement.play();
-        }
+    function togglePlay() {
+      if (playlistSongs.length === 0 && !urlInRiproduzione) {
+        mostraMessaggio('Nessuna traccia', 'Questa playlist non ha ancora canzoni!');
+        return;
       }
+
+      if (isPlaying) {
+        audioElement.pause();
+        isPlaying = false;
+        return;
+      }
+
+      isPlaying = true;
+      if (caricamentoInCorso) return; // parte da sola appena il brano è scaricato
+      if (!audioElement.src && playlistSongs.length > 0) {
+        caricaTraccia(currentSongIndex);
+        return;
+      }
+      const p = audioElement.play();
+      if (p && p.catch) p.catch(() => {});
     }
 
-    if (playPauseBtn) {
-      playPauseBtn.addEventListener('click', () => {
-        if (playlistSongs.length === 0 && !audioElement.src) {
-          mostraMessaggio('Nessuna traccia', 'Questa playlist non ha ancora canzoni!');
-          return;
-        }
-
-        if (isPlaying) {
-          audioElement.pause();
-          isPlaying = false;
-        } else {
-          if (!audioElement.src && playlistSongs.length > 0) {
-            caricaTraccia(0);
-          }
-          audioElement.play();
-          isPlaying = true;
-        }
-      });
-    }
+    if (playPauseBtn) playPauseBtn.addEventListener('click', togglePlay);
 
     // =====================================================
     // CASUALE / RIPETI / AVANTI / INDIETRO
@@ -964,40 +1043,42 @@ const added = risposta.added;
 
       posizione = nuova;
       caricaTraccia(ordine[posizione]);
-      if (isPlaying) audioElement.play();
     }
 
-    function vaiIndietro() {
+    function vaiIndietro(forza = false) {
       if (playlistSongs.length === 0 || ordine.length === 0) return;
-      if (audioElement.currentTime > 3) {
+      if (!forza && audioElement.currentTime > 3) {
         audioElement.currentTime = 0;
         return;
       }
       posizione = (posizione - 1 + ordine.length) % ordine.length;
       caricaTraccia(ordine[posizione]);
-      if (isPlaying) audioElement.play();
     }
 
     if (nextBtn) nextBtn.addEventListener('click', () => vaiAvanti(false));
-    if (prevBtn) prevBtn.addEventListener('click', vaiIndietro);
+    if (prevBtn) prevBtn.addEventListener('click', () => vaiIndietro(false));
 
-    if (shuffleBtn) {
-      shuffleBtn.addEventListener('click', () => {
-        shuffleOn = !shuffleOn;
-        shuffleBtn.classList.toggle('on', shuffleOn);
-        shuffleBtn.setAttribute('aria-pressed', String(shuffleOn));
-        ricostruisciOrdine();
-      });
+    function toggleShuffle() {
+      shuffleOn = !shuffleOn;
+      shuffleBtn.classList.toggle('on', shuffleOn);
+      shuffleBtn.setAttribute('aria-pressed', String(shuffleOn));
+      ricostruisciOrdine();
+      mostraToast(shuffleOn ? 'Casuale attivo' : 'Casuale disattivato');
+      prefetchProssima();
     }
 
-    if (repeatBtn) {
-      repeatBtn.addEventListener('click', () => {
-        repeatMode = repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off';
-        repeatBtn.dataset.mode = repeatMode;
-        repeatBtn.classList.toggle('on', repeatMode !== 'off');
-        repeatBtn.setAttribute('aria-pressed', String(repeatMode !== 'off'));
-      });
+    // spento -> ripeti playlist -> ripeti brano -> spento
+    function ciclaRipeti() {
+      repeatMode = repeatMode === 'off' ? 'all' : repeatMode === 'all' ? 'one' : 'off';
+      repeatBtn.dataset.mode = repeatMode;
+      repeatBtn.classList.toggle('on', repeatMode !== 'off');
+      repeatBtn.setAttribute('aria-pressed', String(repeatMode !== 'off'));
+      mostraToast(repeatMode === 'all' ? 'Ripeti playlist' : repeatMode === 'one' ? 'Ripeti brano' : 'Ripeti disattivato');
+      prefetchProssima();
     }
+
+    shuffleBtn.addEventListener('click', toggleShuffle);
+    repeatBtn.addEventListener('click', ciclaRipeti);
 
     audioElement.addEventListener('ended', () => {
       if (repeatMode === 'one') {
@@ -1020,20 +1101,11 @@ const added = risposta.added;
       if (arcThumb) arcThumb.style.left = `${p * 100}%`;
       if (timeRemainingEl) timeRemainingEl.textContent = formatoTempo(Math.max(0, durata));
       // telefono
-      if (arcFillM) {
-        arcFillM.style.strokeDasharray = `${p * 100} 200`;
-        arcFillM.style.visibility = p <= 0.001 ? 'hidden' : 'visible';
-      }
-      if (arcThumbM) {
-        const th = Math.PI * (1 - p);
-        arcThumbM.setAttribute('cx', (ARC.cx + ARC.r * Math.cos(th)).toFixed(2));
-        arcThumbM.setAttribute('cy', (ARC.cy - ARC.r * Math.sin(th)).toFixed(2));
-      }
       if (timeRemainingElM) timeRemainingElM.textContent = '-' + formatoTempo(Math.max(0, durata - corrente));
       timeCurrentEl.textContent = formatoTempo(corrente);
     }
 
-    const scrub = { attivo: false, eraInRiproduzione: false, targetSec: 0, visPos: 0 };
+    const scrub = { attivo: false, diretto: false, eraInRiproduzione: false, targetSec: 0, visPos: 0 };
     let progressoTrascinato = 0;
 
     audioElement.addEventListener('timeupdate', () => {
@@ -1058,7 +1130,9 @@ const added = risposta.added;
       const dt = Math.min((t - spinUltimoT) / 1000, 0.1);
       spinUltimoT = t;
 
-      if (scrub.attivo) {
+      if (scrub.attivo && scrub.diretto) {
+        // telefono: il disco segue il dito (l'angolo lo aggiorna muoviScrubDisco)
+      } else if (scrub.attivo) {
         const prima = scrub.visPos;
         scrub.visPos += (scrub.targetSec - scrub.visPos) * (1 - Math.exp(-dt / 0.06));
         const max = 1500 * dt;
@@ -1174,6 +1248,8 @@ const added = risposta.added;
       scratch.pos = pos;
     }
 
+    audioElement.addEventListener('playing', prefetchProssima);
+
     audioElement.addEventListener('playing', () => {
       const url = audioElement.currentSrc || audioElement.src;
       setTimeout(() => {
@@ -1191,24 +1267,16 @@ const added = risposta.added;
     // posizione (0..1) del puntatore: lungo la barra (PC) o lungo l'arco (telefono)
     function progressoDaEvento(e) {
       const el = e.currentTarget || arcHit;
-      if (arcHitM && el === arcHitM && arcSvgM) {
-        const r = arcSvgM.getBoundingClientRect();
-        const k = r.width / 360;
-        const x = (e.clientX - r.left) / k - ARC.cx;
-        const y = (e.clientY - r.top) / k - ARC.cy;
-        let th = Math.atan2(-y, x);
-        if (th < 0) th = x < 0 ? Math.PI : 0;
-        return 1 - th / Math.PI;
-      }
       const r = el.getBoundingClientRect();
       return clamp01((e.clientX - r.left) / r.width);
     }
 
-    function iniziaScrub() {
+    function iniziaScrub(diretto = false) {
       const d = audioElement.duration;
       if (!d || !isFinite(d)) return false;
 
       scrub.attivo = true;
+      scrub.diretto = diretto;
       scrub.eraInRiproduzione = !audioElement.paused;
       scrub.targetSec = scrub.visPos = audioElement.currentTime;
       progressoTrascinato = audioElement.currentTime / d;
@@ -1242,6 +1310,7 @@ const added = risposta.added;
     function finisciScrub() {
       if (!scrub.attivo) return;
       scrub.attivo = false;
+      scrub.diretto = false;
 
       const d = audioElement.duration;
       if (d && isFinite(d)) audioElement.currentTime = progressoTrascinato * d;
@@ -1264,7 +1333,157 @@ const added = risposta.added;
       aggiornaUIRiproduzione();
     }
 
-    [arcHit, arcHitM].forEach((hit) => {
+    // Telefono: il disco ruota col dito. GIRI_PER_BRANO = quanti giri servono per percorrere tutto il brano.
+    const GIRI_PER_BRANO = 3;
+
+    function muoviScrubDisco(deltaGradi) {
+      const d = audioElement.duration;
+      if (!d || !isFinite(d)) return;
+      const prima = progressoTrascinato;
+      progressoTrascinato = clamp01(prima + deltaGradi / 360 / GIRI_PER_BRANO);
+      // il disco gira solo quanto il brano si è davvero spostato (si ferma a inizio/fine)
+      angolo += (progressoTrascinato - prima) * 360 * GIRI_PER_BRANO;
+      if (vinylEl) vinylEl.style.transform = `rotate(${angolo % 360}deg)`;
+
+      aggiornaProgresso(progressoTrascinato, progressoTrascinato * d, d);
+      scrub.targetSec = progressoTrascinato * d;
+      if (scratch.data) scratch.target = progressoTrascinato * (scratch.data.length - 1);
+    }
+
+    // Gesti: tocco = play/pausa · due dita = casuale · swipe destra/sinistra = precedente/successiva
+    // swipe in basso = ripeti (playlist -> brano -> spento) · tieni premuto e ruota = scorri nel brano
+    (() => {
+      const scena = document.getElementById('mp-scene');
+      const disco = document.getElementById('mp-vinyl');
+      const player = document.getElementById('mobile-player');
+      if (!scena || !disco || !player) return;
+
+      const SOGLIA_MOVIMENTO = 12; // px: oltre questo non è più un tocco
+      const ATTESA_PRESA = 220;    // ms: tieni premuto per "afferrare" il disco
+      const SOGLIA_SCRUB = 8;      // px di movimento dopo la presa per iniziare a ruotare
+      const SOGLIA_SWIPE = 50;     // px
+
+      const punti = new Map();
+      let g = null;
+
+      function angoloDito(e) {
+        const r = disco.getBoundingClientRect();
+        const dx = e.clientX - (r.left + r.width / 2);
+        const dy = e.clientY - (r.top + r.height / 2);
+        if (Math.hypot(dx, dy) < 24) return null; // troppo vicino al centro
+        return Math.atan2(dy, dx) * 180 / Math.PI;
+      }
+
+      function chiudiGesto() {
+        if (g) clearTimeout(g.timer);
+        player.classList.remove('grabbed');
+        punti.clear();
+        g = null;
+      }
+
+      scena.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        try { scena.setPointerCapture(e.pointerId); } catch (_) {}
+        punti.set(e.pointerId, { x0: e.clientX, y0: e.clientY });
+
+        if (punti.size === 1) {
+          g = { x0: e.clientX, y0: e.clientY, t0: performance.now(), mosso: false, presa: false, multi: false, scrub: false, angPrec: null, timer: null };
+          g.timer = setTimeout(() => {
+            if (!g || g.mosso || g.multi) return;
+            g.presa = true;
+            player.classList.add('grabbed');
+            if (navigator.vibrate) navigator.vibrate(12);
+          }, ATTESA_PRESA);
+        } else if (g) {
+          g.multi = true;
+          clearTimeout(g.timer);
+          player.classList.remove('grabbed');
+          if (g.scrub) { finisciScrub(); g.scrub = false; }
+        }
+        e.preventDefault();
+      });
+
+      scena.addEventListener('pointermove', (e) => {
+        const p = punti.get(e.pointerId);
+        if (!p || !g) return;
+
+        if (g.multi) {
+          if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) > 25) g.mosso = true;
+          return;
+        }
+
+        if (g.scrub) {
+          const a = angoloDito(e);
+          if (a === null) return;
+          if (g.angPrec === null) { g.angPrec = a; return; }
+          let d = a - g.angPrec;
+          if (d > 180) d -= 360;
+          else if (d < -180) d += 360;
+          g.angPrec = a;
+          muoviScrubDisco(d);
+          return;
+        }
+
+        const dist = Math.hypot(e.clientX - g.x0, e.clientY - g.y0);
+        if (g.presa) {
+          if (dist > SOGLIA_SCRUB) {
+            if (iniziaScrub(true)) {
+              g.scrub = true;
+              g.angPrec = angoloDito(e);
+            } else {
+              g.presa = false;
+              g.mosso = true;
+              player.classList.remove('grabbed');
+            }
+          }
+          return;
+        }
+
+        if (dist > SOGLIA_MOVIMENTO) {
+          g.mosso = true;
+          clearTimeout(g.timer);
+        }
+      });
+
+      function fineGesto(e) {
+        const p = punti.get(e.pointerId);
+        if (!p || !g) { punti.delete(e.pointerId); return; }
+        punti.delete(e.pointerId);
+        try { scena.releasePointerCapture(e.pointerId); } catch (_) {}
+        const annullato = e.type === 'pointercancel';
+
+        if (g.multi) {
+          if (punti.size === 0) {
+            const durata = performance.now() - g.t0;
+            if (!annullato && !g.mosso && durata < 600) toggleShuffle();
+            chiudiGesto();
+          }
+          return;
+        }
+
+        clearTimeout(g.timer);
+        const dx = e.clientX - g.x0;
+        const dy = e.clientY - g.y0;
+
+        if (g.scrub) {
+          finisciScrub();
+        } else if (!annullato) {
+          if (!g.mosso) {
+            togglePlay();
+          } else if (Math.abs(dx) >= SOGLIA_SWIPE && Math.abs(dx) > Math.abs(dy) * 1.2) {
+            if (dx > 0) vaiIndietro(true); else vaiAvanti(false);
+          } else if (dy >= SOGLIA_SWIPE && Math.abs(dy) > Math.abs(dx) * 1.2) {
+            ciclaRipeti();
+          }
+        }
+        chiudiGesto();
+      }
+
+      scena.addEventListener('pointerup', fineGesto);
+      scena.addEventListener('pointercancel', fineGesto);
+    })();
+
+    [arcHit].forEach((hit) => {
       if (!hit) return;
       hit.addEventListener('pointerdown', (e) => {
         if (!iniziaScrub()) return;
@@ -1402,7 +1621,7 @@ const added = risposta.added;
       const horizontal = true; // le playlist scorrono sempre in orizzontale (PC e telefono)
       const peek = size * PEEK_RATIO;
       const step = peek - (size * SHRINK) / 2;
-      const area = playlistsColumn.parentElement.clientWidth - (isMobile() ? 0 : ADD_SPACE_H);
+      const area = playlistsColumn.parentElement.clientWidth;
 
       const maxLevels = Math.max(0, Math.floor((area - size) / (2 * step)));
       const L = Math.min(MAX_VISIBLE, cardElements.length - 1, maxLevels);

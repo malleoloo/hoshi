@@ -136,16 +136,17 @@
           <!-- PLAYLIST (in alto, scorrono in orizzontale) -->
           <section class="playlist-panel">
             <div class="section-title">
-              <h2>Le tue Playlist</h2>
+              <div class="title-left">
+                <h2>Le tue Playlist</h2>
+                <button class="add-playlist-btn" id="add-playlist-btn" title="Nuova playlist">
+                  <img src="icons/aggiungi.png" alt="Nuova playlist" />
+                </button>
+              </div>
               <button class="songs-open-btn" id="songs-open-btn">Brani</button>
             </div>
 
             <div class="stack-area">
               <div class="playlist-stack" id="playlists-column"></div>
-
-              <button class="add-playlist-btn" id="add-playlist-btn" title="Nuova playlist">
-                <img src="icons/aggiungi.png" alt="Nuova playlist" />
-              </button>
             </div>
           </section>
 
@@ -221,24 +222,15 @@
 
           </div>
 
-          <!-- PLAYER PER TELEFONO (com'era prima) -->
+          <!-- PLAYER PER TELEFONO: solo il disco, si comanda a gesti -->
           <div class="mobile-player" id="mobile-player">
+            <div class="mp-scene" id="mp-scene">
 
-            <div class="mp-scene">
               <div class="mp-vinyl" id="mp-vinyl">
                 <div class="mp-label"><span class="mp-hole"></span></div>
               </div>
 
-              <svg class="mp-arc" id="mp-arc" viewBox="0 0 360 170">
-                <path class="mp-track" d="M20 165 A160 160 0 0 1 340 165" />
-                <path class="mp-fill" id="mp-fill" pathLength="100" d="M20 165 A160 160 0 0 1 340 165" />
-                <path class="mp-hit" id="mp-hit" d="M20 165 A160 160 0 0 1 340 165" />
-                <circle class="mp-thumb" id="mp-thumb" cx="20" cy="165" r="12" />
-              </svg>
-            </div>
-
-            <div class="mp-card">
-              <div class="mp-card-inner">
+              <div class="mp-hud">
                 <div class="mp-times">
                   <span id="mp-time-current">0:00</span>
                   <span id="mp-time-remaining">-0:00</span>
@@ -249,27 +241,19 @@
                   <span class="mp-artist" id="mp-artist">Scegli una playlist</span>
                 </div>
 
-                <div class="mp-controls">
-                  <button class="mp-btn mp-toggle" id="mp-shuffle" aria-label="Casuale" aria-pressed="false">
+                <!-- indicatori: si accendono solo se la modalità è attiva -->
+                <div class="mp-status">
+                  <span class="mp-toggle" id="mp-shuffle" aria-label="Casuale">
                     <svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
-                  </button>
-                  <button class="mp-btn" id="mp-prev" aria-label="Precedente">
-                    <svg viewBox="0 0 24 24"><path d="M6 5h2.4v14H6zM20 5v14L9.6 12z"/></svg>
-                  </button>
-                  <button class="mp-btn mp-play" id="mp-play" aria-label="Play / Pausa">
-                    <svg class="icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                    <svg class="icon-pause" viewBox="0 0 24 24"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg>
-                  </button>
-                  <button class="mp-btn" id="mp-next" aria-label="Successiva">
-                    <svg viewBox="0 0 24 24"><path d="M15.6 5H18v14h-2.4zM4 5v14l10.4-7z"/></svg>
-                  </button>
-                  <button class="mp-btn mp-toggle mp-repeat" id="mp-repeat" data-mode="off" aria-label="Ripeti" aria-pressed="false">
+                  </span>
+                  <span class="mp-toggle mp-repeat" id="mp-repeat" data-mode="off" aria-label="Ripeti">
                     <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
-                  </button>
+                  </span>
                 </div>
               </div>
-            </div>
 
+              <div class="mp-toast" id="mp-toast"></div>
+            </div>
           </div>
         </aside>
       </div>
