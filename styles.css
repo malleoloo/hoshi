@@ -25,7 +25,7 @@ input {
 }
 
 .app-container {
-  --sw: min(400px, calc((100vh - 150px) * 1.139)); /* larghezza dell'arco del player */
+  --vd: clamp(150px, calc(100vh - 410px), 280px); /* diametro del disco */
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -287,19 +287,15 @@ input {
 .content {
   display: flex;
   flex: 1;
+  min-width: 0;
   background: #121212;
   flex-direction: column;
-  border-radius: 8px 0 0 8px;
-  padding: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
+  border-radius: 8px;
+  position: relative;
+  overflow: hidden;
 }
 
 .main-body.view-home .content {
-  border-radius: 8px;
-}
-
-.main-body.view-home .playlist-panel {
   display: none;
 }
 
@@ -317,25 +313,20 @@ input {
   color: #ffffff;
 }
 
-/* PANNELLO PLAYLIST A DESTRA */
 @keyframes viewIn {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: none; }
 }
 
+/* PLAYLIST (in alto nel pannello sinistro) */
 .playlist-panel {
   --size: 220px;
-  width: calc(var(--size) + 48px);
   flex-shrink: 0;
-  margin-left: -8px;
-  background: #121212;
-  border-radius: 0 8px 8px 0;
-  padding: 24px;
+  background: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   overflow: hidden;
-  animation: viewIn 0.3s ease;
 }
 
 .stack-area {
@@ -676,33 +667,48 @@ input {
 }
 
 /* ===================================================== */
-/* PLAYER A VINILE (in basso, a tutta larghezza)          */
-/* Tutto scala con --u = 1/360 della larghezza --sw       */
+/* PLAYER (pannello a destra)                            */
+/* Tutto scala con --u = 1/228 del diametro del disco    */
 /* ===================================================== */
-.vinyl-player {
-  --u: calc(var(--sw) / 360);
-  position: relative;
-  isolation: isolate;
-  width: 100%;
-  margin-top: auto;
-  padding-top: calc(var(--u) * 8);
+.player-panel {
+  width: calc(max(var(--vd), 296px) + 72px);
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 36px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #2c2d3f 0%, #1b1c28 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  animation: viewIn 0.3s ease;
 }
 
-.vp-scene {
-  position: relative;
-  width: var(--sw);
-  height: calc(var(--u) * 170);
-  margin: 0 auto;
+.main-body.view-home .player-panel {
+  flex: 1;
+  width: auto;
+}
+
+.vinyl-player {
+  --u: calc(var(--vd) / 228);
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
 /* --- Disco --- */
+.vp-disc {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 2px;
+}
+
 .vp-vinyl {
-  position: absolute;
-  z-index: 1;
-  left: calc(50% - var(--u) * 114);
-  top: calc(var(--u) * 56);
-  width: calc(var(--u) * 228);
+  position: relative;
+  flex-shrink: 0;
+  width: var(--vd);
   aspect-ratio: 1;
   border-radius: 50%;
   background:
@@ -750,132 +756,12 @@ input {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
-/* --- Archi (sopra la tasca, così i pallini non vengono tagliati) --- */
-.vp-arc {
-  position: absolute;
-  z-index: 3;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  touch-action: none;
-}
-
-.vp-track, .vp-fill, .vp-hit,
-.vp-vol-track, .vp-vol-fill, .vp-vol-hit {
-  fill: none;
-  stroke-linecap: round;
-}
-
-/* durata */
-.vp-track { stroke: rgba(255, 255, 255, 0.14); stroke-width: 10; }
-
-.vp-fill {
-  stroke: #FFF7AB;
-  stroke-width: 10;
-  stroke-dasharray: 0 200;
-  visibility: hidden;
-  filter: drop-shadow(0 0 5px rgba(255, 247, 171, 0.55));
-}
-
-.vp-hit {
-  stroke: transparent;
-  stroke-width: 28;
-  pointer-events: stroke;
-  cursor: pointer;
-}
-
-.vp-thumb {
-  fill: #FFF7AB;
-  stroke: #ffffff;
-  stroke-width: 2;
-  pointer-events: none;
-  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.5));
-}
-
-/* volume (solo PC) */
-.vp-vol-track { stroke: rgba(255, 255, 255, 0.1); stroke-width: 5; }
-
-.vp-vol-fill {
-  stroke: #FFF7AB;
-  stroke-width: 5;
-  stroke-dasharray: 0 200;
-  opacity: 0.85;
-}
-
-.vp-vol-hit {
-  stroke: transparent;
-  stroke-width: 20;
-  pointer-events: stroke;
-  cursor: pointer;
-}
-
-.vp-vol-thumb {
-  fill: #FFF7AB;
-  pointer-events: none;
-  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5));
-}
-
-/* --- Tasca scura a tutta larghezza --- */
-.vp-card {
-  position: relative;
-  z-index: 2;
-  height: calc(var(--u) * 146);
-  display: flex;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: calc(var(--u) * 24) calc(var(--u) * 24) 0 0;
-  background: linear-gradient(180deg, #2c2d3f 0%, #1b1c28 100%);
-  box-shadow:
-    0 calc(var(--u) * -3) calc(var(--u) * 8) rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
-}
-
-/* bordo della tasca */
-.vp-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: calc(var(--u) * 14);
-  background: linear-gradient(#34364b, #2c2d3f);
-  border-bottom: 1px solid rgba(255, 247, 171, 0.14);
-}
-
-.vp-card-inner {
-  position: relative;
-  width: var(--sw);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: calc(var(--u) * 10);
-  padding: calc(var(--u) * 14) calc(var(--u) * 20) calc(var(--u) * 10);
-}
-
-.vp-times {
-  position: absolute;
-  top: calc(var(--u) * 20);
-  left: calc(var(--u) * 20);
-  right: calc(var(--u) * 20);
-  display: flex;
-  justify-content: space-between;
-  font-size: max(10px, calc(var(--u) * 11));
-  color: #FFF7AB;
-  opacity: 0.85;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
+/* --- Titolo e artista --- */
 .vp-meta {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: calc(var(--u) * 2);
-  width: calc(var(--u) * 220);
-  max-width: 100%;
-  text-align: center;
+  gap: 2px;
+  min-width: 0;
 }
 
 .vp-title,
@@ -888,64 +774,124 @@ input {
 }
 
 .vp-title {
-  font-size: max(13px, calc(var(--u) * 16));
-  font-weight: 600;
+  font-size: 22px;
+  font-weight: 700;
 }
 
 .vp-artist {
-  font-size: max(11px, calc(var(--u) * 12));
+  font-size: 15px;
   opacity: 0.65;
 }
 
+/* --- Barra della durata (parte percorsa ondulata) --- */
+.vp-seek {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vp-bar {
+  position: relative;
+  height: 24px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.vp-bar-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.vp-bar-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 0;
+  height: 12px;
+  margin-top: -6px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12' viewBox='0 0 24 12'%3E%3Cpath d='M0 6 Q6 0 12 6 T24 6' fill='none' stroke='%23FFF7AB' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x 0 0 / 24px 12px;
+  filter: drop-shadow(0 0 4px rgba(255, 247, 171, 0.5));
+  pointer-events: none;
+}
+
+@keyframes waveMove {
+  to { background-position-x: -24px; }
+}
+
+.vinyl-player.playing .vp-bar-fill {
+  animation: waveMove 1s linear infinite;
+}
+
+.vp-bar-thumb {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: #FFF7AB;
+  border: 2px solid #ffffff;
+  box-shadow: 0 3px 4px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.vp-times {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 12px;
+  color: #FFF7AB;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* --- Pulsanti --- */
 .vp-controls {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: calc(var(--u) * 12);
+  justify-content: space-between;
 }
 
 .vp-btn {
   position: relative;
-  width: max(32px, calc(var(--u) * 40));
-  height: max(32px, calc(var(--u) * 40));
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border: none;
   border-radius: 50%;
-  background: none;
+  background: rgba(255, 247, 171, 0.1);
   color: #FFF7AB;
   cursor: pointer;
-  transition: color 0.15s, transform 0.1s, opacity 0.15s;
+  transition: color 0.15s, background 0.15s, transform 0.1s, opacity 0.15s;
 }
 
 .vp-btn svg {
-  width: max(16px, calc(var(--u) * 17));
-  height: max(16px, calc(var(--u) * 17));
+  width: 20px;
+  height: 20px;
   fill: currentColor;
 }
 
-.vp-btn:hover { color: #ffffff; }
+.vp-btn:hover { color: #ffffff; background: rgba(255, 247, 171, 0.18); }
 .vp-btn:active { transform: scale(0.92); }
 .vp-btn:focus-visible { outline: 2px solid #FFF7AB; outline-offset: 2px; }
 
 /* casuale / ripeti: spenti = sbiaditi, accesi = pieni con puntino */
-.vp-toggle {
-  width: max(30px, calc(var(--u) * 34));
-  height: max(30px, calc(var(--u) * 34));
-  opacity: 0.45;
-}
-
-.vp-toggle svg {
-  width: max(15px, calc(var(--u) * 16));
-  height: max(15px, calc(var(--u) * 16));
-}
-
+.vp-toggle { opacity: 0.45; }
 .vp-toggle.on { opacity: 1; }
 
 .vp-toggle.on::after {
   content: '';
   position: absolute;
-  bottom: 1px;
+  bottom: 5px;
   left: 50%;
   width: 4px;
   height: 4px;
@@ -961,7 +907,7 @@ input {
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: max(7px, calc(var(--u) * 8));
+  font-size: 8px;
   font-weight: 800;
   line-height: 1;
   color: #FFF7AB;
@@ -969,13 +915,14 @@ input {
 }
 
 .vp-play {
-  width: max(44px, calc(var(--u) * 56));
-  height: max(44px, calc(var(--u) * 56));
+  width: 84px;
+  height: 52px;
+  border-radius: 26px;
   color: #1b1c28;
   background: #FFF7AB;
   box-shadow:
-    0 calc(var(--u) * 6) calc(var(--u) * 14) rgba(0, 0, 0, 0.5),
-    0 0 calc(var(--u) * 14) rgba(255, 247, 171, 0.22);
+    0 6px 14px rgba(0, 0, 0, 0.5),
+    0 0 14px rgba(255, 247, 171, 0.22);
 }
 
 .vp-play:hover {
@@ -984,13 +931,63 @@ input {
 }
 
 .vp-play svg {
-  width: max(18px, calc(var(--u) * 22));
-  height: max(18px, calc(var(--u) * 22));
+  width: 26px;
+  height: 26px;
 }
 
 .vp-play .icon-pause { display: none; }
 .vinyl-player.playing .vp-play .icon-play { display: none; }
 .vinyl-player.playing .vp-play .icon-pause { display: block; }
+
+/* --- Volume (solo PC) --- */
+.vp-volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #FFF7AB;
+  opacity: 0.85;
+}
+
+.vp-volume svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  fill: currentColor;
+}
+
+.vp-vol-bar {
+  position: relative;
+  flex: 1;
+  height: 20px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.vp-vol-track,
+.vp-vol-fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+}
+
+.vp-vol-track { right: 0; background: rgba(255, 255, 255, 0.1); }
+.vp-vol-fill { width: 100%; background: #FFF7AB; pointer-events: none; }
+
+.vp-vol-thumb {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  background: #FFF7AB;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
 
 /* SCHERMATA AUTH */
 .auth-overlay {
@@ -1077,7 +1074,8 @@ input {
 
 @media (max-width: 768px) {
   .app-container {
-    --sw: clamp(250px, min(100vw - 40px, 360px, calc(100vh - 405px)), 360px);
+    --vd: clamp(110px, calc(100vh - 560px), 170px);
+    --ph: calc(var(--vd) + 200px); /* altezza del player */
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
     background: #121212;
@@ -1120,23 +1118,17 @@ input {
   }
 
   .content {
-    border-radius: 8px;
+    order: 1;
+    flex: 1;
+    min-height: 0;
   }
 
   /* Vista Playlist: playlist in alto, player in basso */
-  .main-body.view-playlists .content {
-    order: 2;
-    flex: 0 0 auto;
-  }
-
   .playlist-panel {
-    order: 1;
-    --size: clamp(96px, min(46vw, calc(100vh - 326px - var(--sw) * 0.878)), 190px);
+    --size: clamp(80px, min(46vw, calc(100vh - 326px - var(--ph))), 190px);
     width: 100%;
     flex: 1;
     min-height: 0;
-    margin-left: 0;
-    border-radius: 8px;
     padding: 12px 16px;
   }
 
@@ -1152,8 +1144,31 @@ input {
     margin-top: 10px;
   }
 
+  .player-panel {
+    order: 2;
+    width: 100%;
+    flex: 0 0 auto;
+    padding: 14px 20px;
+  }
+
+  .main-body.view-home .player-panel {
+    flex: 1;
+    --vd: clamp(150px, calc(100vh - 420px), 280px);
+  }
+
+  .vinyl-player {
+    gap: 10px;
+  }
+
+  .vp-title { font-size: 18px; }
+  .vp-artist { font-size: 13px; }
+
+  .vp-btn { width: 40px; height: 40px; }
+  .vp-btn svg { width: 18px; height: 18px; }
+  .vp-play { width: 76px; height: 46px; border-radius: 23px; }
+
   /* il volume c'è solo su PC */
-  .vp-vol {
+  .vp-volume {
     display: none;
   }
 
@@ -1216,22 +1231,13 @@ input {
 }
 
 /* ===================================================== */
-/* LISTA CANZONI DELLA PLAYLIST                          */
+/* LISTA CANZONI (dietro al player a vinile)             */
 /* ===================================================== */
-.songs-panel {
-  background: #121212;
-  border-radius: 8px;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-
 .songs-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 20px 20px 12px;
   flex-shrink: 0;
 }
 
@@ -1266,10 +1272,13 @@ input {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 8px 12px;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: #3a3a3a transparent;
+  scrollbar-width: none;
+}
+
+.songs-list::-webkit-scrollbar {
+  display: none;
 }
 
 .songs-empty {
@@ -1372,17 +1381,47 @@ input {
 .songs-list.is-playing .song-row.current .song-bars i:nth-child(2) { animation-delay: 0.2s; }
 .songs-list.is-playing .song-row.current .song-bars i:nth-child(3) { animation-delay: 0.4s; }
 
-/* ---------- PC: pannello a sinistra del player ---------- */
+/* ---------- PC: playlist a sinistra in alto, lista canzoni sotto ---------- */
 @media (min-width: 769px) {
-  .songs-panel {
-    display: none;
-    width: clamp(220px, 24vw, 300px);
-    flex-shrink: 0;
-    animation: viewIn 0.3s ease;
+  .playlist-panel {
+    --size: clamp(96px, calc(20vh - 24px), 160px);
+    width: 100%;
+    align-items: flex-start;
+    padding: 24px 24px 8px;
   }
 
-  .main-body.view-playlists .songs-panel {
+  .section-title {
+    margin-bottom: 14px;
+  }
+
+  .stack-area {
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+  }
+
+  .add-playlist-btn {
+    margin-top: 0;
+  }
+
+  .songs-panel {
     display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .songs-header {
+    padding: 14px 24px 10px;
+  }
+
+  .songs-heading h2 {
+    font-size: 20px;
+  }
+
+  .songs-list {
+    padding: 0 16px 16px;
   }
 }
 
@@ -1390,12 +1429,14 @@ input {
 @media (max-width: 768px) {
   .songs-panel {
     display: flex;
+    flex-direction: column;
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
     height: min(62vh, 520px);
     z-index: 900;
+    background: #121212;
     border-radius: 16px 16px 0 0;
     padding-bottom: env(safe-area-inset-bottom);
     box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.8);
@@ -1416,6 +1457,10 @@ input {
 
   .songs-heading h2 {
     font-size: 18px;
+  }
+
+  .songs-list {
+    padding: 0 8px 12px;
   }
 
   .songs-close {

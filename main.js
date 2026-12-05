@@ -50,6 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const SHRINK = 0.05;
     const WHEEL_COOLDOWN = 120;
     const ADD_SPACE = 66;
+    const ADD_SPACE_H = 60; // spazio del tasto "+" accanto alle playlist (PC)
     const STORAGE_BUCKET = 'music-files';
 
     // Layout telefono: playlist scorrevoli in orizzontale, highlight che sale/scende
@@ -107,15 +108,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const prevBtn = document.getElementById('vp-prev');
     const shuffleBtn = document.getElementById('vp-shuffle');
     const repeatBtn = document.getElementById('vp-repeat');
-    const arcSvg = document.getElementById('vp-arc');
     const arcFill = document.getElementById('vp-fill');
     const arcThumb = document.getElementById('vp-thumb');
     const arcHit = document.getElementById('vp-hit');
     const volFill = document.getElementById('vp-vol-fill');
     const volThumb = document.getElementById('vp-vol-thumb');
     const volHit = document.getElementById('vp-vol-hit');
-    const ARC = { cx: 180, cy: 165, r: 160 };
-    const VOL = { cx: 180, cy: 165, r: 134 };
 
     // Barra di ricerca globale e risultati
     const searchInput = document.getElementById('search-input');
@@ -945,17 +943,10 @@ const added = risposta.added;
 
     function aggiornaProgresso(p, corrente = 0, durata = 0) {
       p = clamp01(p || 0);
-      if (arcFill) {
-        arcFill.style.strokeDasharray = `${p * 100} 200`;
-        arcFill.style.visibility = p <= 0.001 ? 'hidden' : 'visible';
-      }
-      if (arcThumb) {
-        const th = Math.PI * (1 - p);
-        arcThumb.setAttribute('cx', (ARC.cx + ARC.r * Math.cos(th)).toFixed(2));
-        arcThumb.setAttribute('cy', (ARC.cy - ARC.r * Math.sin(th)).toFixed(2));
-      }
+      if (arcFill) arcFill.style.width = `${p * 100}%`;
+      if (arcThumb) arcThumb.style.left = `${p * 100}%`;
       if (timeCurrentEl) timeCurrentEl.textContent = formatoTempo(corrente);
-      if (timeRemainingEl) timeRemainingEl.textContent = '-' + formatoTempo(Math.max(0, durata - corrente));
+      if (timeRemainingEl) timeRemainingEl.textContent = formatoTempo(Math.max(0, durata));
     }
 
     const scrub = { attivo: false, eraInRiproduzione: false, targetSec: 0, visPos: 0 };
@@ -1113,14 +1104,11 @@ const added = risposta.added;
       aggiornaUIRiproduzione();
     });
 
+    // posizione (0..1) del puntatore lungo la barra su cui è stato premuto (durata o volume)
     function progressoDaEvento(e) {
-      const r = arcSvg.getBoundingClientRect();
-      const k = r.width / 360;
-      const x = (e.clientX - r.left) / k - ARC.cx;
-      const y = (e.clientY - r.top) / k - ARC.cy;
-      let th = Math.atan2(-y, x);
-      if (th < 0) th = x < 0 ? Math.PI : 0;
-      return 1 - th / Math.PI;
+      const el = e.currentTarget || arcHit;
+      const r = el.getBoundingClientRect();
+      return clamp01((e.clientX - r.left) / r.width);
     }
 
     function iniziaScrub() {
@@ -1196,15 +1184,8 @@ const added = risposta.added;
     }
 
     function aggiornaVolumeUI(v) {
-      if (volFill) {
-        volFill.style.strokeDasharray = `${v * 100} 200`;
-        volFill.style.visibility = v <= 0.001 ? 'hidden' : 'visible';
-      }
-      if (volThumb) {
-        const th = Math.PI * (1 - v);
-        volThumb.setAttribute('cx', (VOL.cx + VOL.r * Math.cos(th)).toFixed(2));
-        volThumb.setAttribute('cy', (VOL.cy - VOL.r * Math.sin(th)).toFixed(2));
-      }
+      if (volFill) volFill.style.width = `${v * 100}%`;
+      if (volThumb) volThumb.style.left = `${v * 100}%`;
     }
 
     function impostaVolume(v) {
@@ -1320,12 +1301,10 @@ const added = risposta.added;
       const size = playlistsColumn.offsetWidth;
       if (size === 0) return;
 
-      const horizontal = isMobile();
+      const horizontal = true; // le playlist scorrono sempre in orizzontale (PC e telefono)
       const peek = size * PEEK_RATIO;
       const step = peek - (size * SHRINK) / 2;
-      const area = horizontal
-        ? playlistsColumn.parentElement.clientWidth
-        : playlistsColumn.parentElement.clientHeight - ADD_SPACE;
+      const area = playlistsColumn.parentElement.clientWidth - (isMobile() ? 0 : ADD_SPACE_H);
 
       const maxLevels = Math.max(0, Math.floor((area - size) / (2 * step)));
       const L = Math.min(MAX_VISIBLE, cardElements.length - 1, maxLevels);
@@ -1389,7 +1368,8 @@ const added = risposta.added;
         if (now - lastWheel < WHEEL_COOLDOWN) return;
         lastWheel = now;
 
-        let dir = e.deltaY > 0 ? 1 : -1;
+        const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        let dir = d > 0 ? 1 : -1;
         if (WHEEL_INVERT) dir = -dir;
         muoviSelezione(dir);
       }, { passive: false });
@@ -1408,8 +1388,8 @@ const added = risposta.added;
         touchStartY = null;
         touchStartX = null;
 
-        const delta = isMobile() ? dx : dy;
-        const trasversale = isMobile() ? dy : dx;
+        const delta = dx;
+        const trasversale = dy;
         if (Math.abs(delta) < 30 || Math.abs(delta) < Math.abs(trasversale)) return;
         let dir = delta < 0 ? 1 : -1;
         if (WHEEL_INVERT) dir = -dir;

@@ -125,90 +125,93 @@
           </button>
         </aside>
 
-        <!-- LISTA CANZONI DELLA PLAYLIST SELEZIONATA -->
-        <aside class="songs-panel" id="songs-panel">
-          <div class="songs-header">
-            <div class="songs-heading">
-              <h2 id="songs-title">Brani</h2>
-              <span id="songs-count" class="songs-count">0 brani</span>
-            </div>
-            <button class="songs-close" id="songs-close" aria-label="Chiudi lista">&times;</button>
-          </div>
-          <div class="songs-list" id="songs-list"></div>
-        </aside>
-
         <main class="content">
-          <!-- PLAYER A VINILE -->
+          <!-- PLAYLIST (in alto, scorrono in orizzontale) -->
+          <section class="playlist-panel">
+            <div class="section-title">
+              <h2>Le tue Playlist</h2>
+              <button class="songs-open-btn" id="songs-open-btn">Brani</button>
+            </div>
+
+            <div class="stack-area">
+              <div class="playlist-stack" id="playlists-column"></div>
+
+              <button class="add-playlist-btn" id="add-playlist-btn" title="Nuova playlist">
+                <img src="icons/aggiungi.png" alt="Nuova playlist" />
+              </button>
+            </div>
+          </section>
+
+          <!-- LISTA CANZONI (sotto le playlist) -->
+          <aside class="songs-panel" id="songs-panel">
+            <div class="songs-header">
+              <div class="songs-heading">
+                <h2 id="songs-title">Brani</h2>
+                <span id="songs-count" class="songs-count">0 brani</span>
+              </div>
+              <button class="songs-close" id="songs-close" aria-label="Chiudi lista">&times;</button>
+            </div>
+            <div class="songs-list" id="songs-list"></div>
+          </aside>
+        </main>
+
+        <!-- PLAYER A VINILE -->
+        <aside class="player-panel">
           <div class="vinyl-player" id="vinyl-player">
 
-            <div class="vp-scene">
+            <div class="vp-disc">
               <div class="vp-vinyl" id="vp-vinyl">
                 <div class="vp-label"><span class="vp-hole"></span></div>
               </div>
-
-              <svg class="vp-arc" id="vp-arc" viewBox="0 0 360 170">
-                <!-- Volume (solo PC): arco interno tra vinile e durata -->
-                <path class="vp-vol vp-vol-track" d="M46 165 A134 134 0 0 1 314 165" />
-                <path class="vp-vol vp-vol-fill" id="vp-vol-fill" pathLength="100" d="M46 165 A134 134 0 0 1 314 165" />
-                <path class="vp-vol vp-vol-hit" id="vp-vol-hit" d="M46 165 A134 134 0 0 1 314 165"><title>Volume</title></path>
-                <circle class="vp-vol vp-vol-thumb" id="vp-vol-thumb" cx="314" cy="165" r="7" />
-
-                <!-- Durata: arco esterno -->
-                <path class="vp-track" d="M20 165 A160 160 0 0 1 340 165" />
-                <path class="vp-fill" id="vp-fill" pathLength="100" d="M20 165 A160 160 0 0 1 340 165" />
-                <path class="vp-hit" id="vp-hit" d="M20 165 A160 160 0 0 1 340 165" />
-                <circle class="vp-thumb" id="vp-thumb" cx="20" cy="165" r="12" />
-              </svg>
             </div>
 
-            <div class="vp-card">
-              <div class="vp-card-inner">
-                <div class="vp-times">
-                  <span id="vp-time-current">0:00</span>
-                  <span id="vp-time-remaining">-0:00</span>
-                </div>
+            <div class="vp-meta">
+              <span class="vp-title" id="vp-title">Nessuna canzone</span>
+              <span class="vp-artist" id="vp-artist">Scegli una playlist</span>
+            </div>
 
-                <div class="vp-meta">
-                  <span class="vp-title" id="vp-title">Nessuna canzone</span>
-                  <span class="vp-artist" id="vp-artist">Scegli una playlist</span>
-                </div>
-
-                <div class="vp-controls">
-                  <button class="vp-btn vp-toggle" id="vp-shuffle" aria-label="Casuale" aria-pressed="false">
-                    <svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
-                  </button>
-                  <button class="vp-btn" id="vp-prev" aria-label="Precedente">
-                    <svg viewBox="0 0 24 24"><path d="M6 5h2.4v14H6zM20 5v14L9.6 12z"/></svg>
-                  </button>
-                  <button class="vp-btn vp-play" id="vp-play" aria-label="Play / Pausa">
-                    <svg class="icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                    <svg class="icon-pause" viewBox="0 0 24 24"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg>
-                  </button>
-                  <button class="vp-btn" id="vp-next" aria-label="Successiva">
-                    <svg viewBox="0 0 24 24"><path d="M15.6 5H18v14h-2.4zM4 5v14l10.4-7z"/></svg>
-                  </button>
-                  <button class="vp-btn vp-toggle vp-repeat" id="vp-repeat" data-mode="off" aria-label="Ripeti" aria-pressed="false">
-                    <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
-                  </button>
-                </div>
+            <div class="vp-seek">
+              <div class="vp-bar" id="vp-hit">
+                <div class="vp-bar-track"></div>
+                <div class="vp-bar-fill" id="vp-fill"></div>
+                <div class="vp-bar-thumb" id="vp-thumb"></div>
+              </div>
+              <div class="vp-times">
+                <span id="vp-time-current">0:00</span>
+                <span>/</span>
+                <span id="vp-time-remaining">0:00</span>
               </div>
             </div>
 
-          </div>
-        </main>
+            <div class="vp-controls">
+              <button class="vp-btn vp-toggle" id="vp-shuffle" aria-label="Casuale" aria-pressed="false">
+                <svg viewBox="0 0 24 24"><path d="M10.59 9.17 5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+              </button>
+              <button class="vp-btn" id="vp-prev" aria-label="Precedente">
+                <svg viewBox="0 0 24 24"><path d="M6 5h2.4v14H6zM20 5v14L9.6 12z"/></svg>
+              </button>
+              <button class="vp-btn vp-play" id="vp-play" aria-label="Play / Pausa">
+                <svg class="icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                <svg class="icon-pause" viewBox="0 0 24 24"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg>
+              </button>
+              <button class="vp-btn" id="vp-next" aria-label="Successiva">
+                <svg viewBox="0 0 24 24"><path d="M15.6 5H18v14h-2.4zM4 5v14l10.4-7z"/></svg>
+              </button>
+              <button class="vp-btn vp-toggle vp-repeat" id="vp-repeat" data-mode="off" aria-label="Ripeti" aria-pressed="false">
+                <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+              </button>
+            </div>
 
-        <aside class="playlist-panel">
-          <div class="section-title">
-            <h2>Le tue Playlist</h2>
-            <button class="songs-open-btn" id="songs-open-btn">Brani</button>
-          </div>
+            <!-- Volume (solo PC) -->
+            <div class="vp-volume">
+              <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+              <div class="vp-vol-bar" id="vp-vol-hit" title="Volume">
+                <div class="vp-vol-track"></div>
+                <div class="vp-vol-fill" id="vp-vol-fill"></div>
+                <div class="vp-vol-thumb" id="vp-vol-thumb"></div>
+              </div>
+            </div>
 
-          <div class="stack-area">
-            <div class="playlist-stack" id="playlists-column"></div>
-
-            <button class="add-playlist-btn" id="add-playlist-btn" title="Nuova playlist">
-              <img src="icons/aggiungi.png" alt="Nuova playlist" />
-            </button>
           </div>
         </aside>
       </div>
