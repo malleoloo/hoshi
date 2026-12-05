@@ -163,6 +163,13 @@
           <button class="nav-btn" data-view="playlists" title="Playlist">
             <img src="icons/playlist.png" alt="Playlist" />
           </button>
+
+          <div class="nav-divider"></div>
+
+          <button class="nav-btn" data-view="friends" title="Amici">
+            <img src="icons/amici.png" alt="Amici" />
+            <span class="nav-badge" id="friends-badge" hidden></span>
+          </button>
         </aside>
 
         <main class="content">
@@ -190,6 +197,28 @@
             </div>
             <div class="songs-list" id="songs-list"></div>
           </aside>
+          <!-- AMICI: richieste e attività -->
+          <section class="friends-panel" id="friends-panel">
+            <div class="friends-header">
+              <div class="songs-heading">
+                <h2>Amici</h2>
+                <span id="friends-count" class="songs-count">0 amici</span>
+              </div>
+              <label class="share-toggle" title="Se lo spegni, i tuoi amici non vedono cosa stai ascoltando">
+                <input type="checkbox" id="share-activity" checked />
+                <span class="switch"></span>
+                <span>Mostra cosa ascolto</span>
+              </label>
+            </div>
+
+            <div class="friend-add">
+              <input type="text" id="friend-add-input" placeholder="Nome utente del tuo amico" autocomplete="off" />
+              <button id="friend-add-btn" class="modal-btn primary">Aggiungi</button>
+            </div>
+            <p id="friend-add-msg" class="friend-msg"></p>
+
+            <div class="friends-list" id="friends-list"></div>
+          </section>
         </main>
 
         <!-- PLAYER A VINILE -->

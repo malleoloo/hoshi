@@ -434,8 +434,10 @@ const added = risposta.added;
       currentView = nome;
       mainBody.classList.toggle('view-home', nome === 'home');
       mainBody.classList.toggle('view-playlists', nome === 'playlists');
+      mainBody.classList.toggle('view-friends', nome === 'friends');
       if (nome === 'playlists') updateStack();
       else chiudiListaCanzoni();
+      if (nome === 'friends') apriVistaAmici();
     }
 
     function selezionaNav(btn) {
@@ -468,7 +470,7 @@ const added = risposta.added;
     navButtons.forEach(btn => btn.addEventListener('click', () => selezionaNav(btn)));
 
     // Telefono: scorri sulla parte centrale dello schermo (non sul disco né sulle playlist)
-    // Playlist -> scorri a sinistra -> Home · Home -> scorri a destra -> Playlist
+    // scorri a destra -> sezione successiva (Home → Playlist → Amici) · a sinistra -> precedente
     (() => {
       const SOGLIA = 70;
       let x0 = 0;
@@ -490,8 +492,10 @@ const added = risposta.added;
         const dx = e.changedTouches[0].clientX - x0;
         const dy = e.changedTouches[0].clientY - y0;
         if (Math.abs(dx) < SOGLIA || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-        if (currentView === 'playlists' && dx < 0) vaiA('home');
-        else if (currentView === 'home' && dx > 0) vaiA('playlists');
+        const ordineViste = ['home', 'playlists', 'friends'];
+        const i = ordineViste.indexOf(currentView);
+        const j = i + (dx > 0 ? 1 : -1);
+        if (i >= 0 && j >= 0 && j < ordineViste.length) vaiA(ordineViste[j]);
       }, { passive: true });
 
       mainBody.addEventListener('touchcancel', () => { valido = false; }, { passive: true });
@@ -620,6 +624,7 @@ const added = risposta.added;
     function aggiornaStatoUtente(user) {
       currentUser = user;
       aggiornaAvatar(user);
+      if (user) iniziaAmici(); else fermaAmici();
       if (authScreen) {
         if (user) {
           authScreen.style.display = 'none';
@@ -2069,6 +2074,7 @@ const added = risposta.added;
     if (pmLogout) {
       pmLogout.addEventListener('click', async () => {
         chiudiMenuProfilo();
+        await segnaOffline();
         await supabase.auth.signOut();
         aggiornaStatoUtente(null);
       });
@@ -2197,6 +2203,421 @@ const added = risposta.added;
 
     if (songsOpenBtn) songsOpenBtn.addEventListener('click', apriListaCanzoni);
     if (songsCloseBtn) songsCloseBtn.addEventListener('click', chiudiListaCanzoni);
+
+    // =====================================================
+    // AMICI: richieste di amicizia e attività in tempo reale
+    // =====================================================
+    // Tabelle Supabase: profiles, friendships, listening (vedi supabase_amici.sql)
+    const LIVE_MS = 150000;        // dopo 2,5 minuti senza segnali non è più "in ascolto"
+    const BATTITO_MS = 60000;      // ogni minuto confermiamo che stiamo ancora ascoltando
+    const SHARE_KEY = 'candy_share_activity';
+
+    const friendsList = document.getElementById('friends-list');
+    const friendsCount = document.getElementById('friends-count');
+    const friendsBadge = document.getElementById('friends-badge');
+    const friendAddInput = document.getElementById('friend-add-input');
+    const friendAddBtn = document.getElementById('friend-add-btn');
+    const friendAddMsg = document.getElementById('friend-add-msg');
+    const shareToggle = document.getElementById('share-activity');
+
+    let amici = { amici: [], ricevute: [], inviate: [] };
+    let ascoltoAmici = new Map();   // id utente -> riga della tabella "listening"
+    let canaleAmici = null;
+    let amiciUtenteId = null;
+    let timerRenderAmici = null;
+    let timerBattito = null;
+    let timerPubblica = null;
+    let timerMsgAmici = null;
+    let condividi = true;
+    try { condividi = localStorage.getItem(SHARE_KEY) !== 'off'; } catch (_) { /* ignora */ }
+    if (shareToggle) shareToggle.checked = condividi;
+
+    function elemento(tag, classe, testo) {
+      const e = document.createElement(tag);
+      if (classe) e.className = classe;
+      if (testo !== undefined) e.textContent = testo;
+      return e;
+    }
+
+    function tempoFa(iso) {
+      const sec = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+      if (sec < 60) return 'adesso';
+      const min = Math.floor(sec / 60);
+      if (min < 60) return `${min} min fa`;
+      const ore = Math.floor(min / 60);
+      if (ore < 24) return `${ore} h fa`;
+      const giorni = Math.floor(ore / 24);
+      return giorni === 1 ? 'ieri' : `${giorni} giorni fa`;
+    }
+
+    function messaggioAmici(testo, tipo = '') {
+      if (!friendAddMsg) return;
+      friendAddMsg.textContent = testo;
+      friendAddMsg.className = `friend-msg ${tipo}`.trim();
+      clearTimeout(timerMsgAmici);
+      if (testo) timerMsgAmici = setTimeout(() => messaggioAmici(''), 5000);
+    }
+
+    function eInAscolto(riga) {
+      return !!(riga && riga.is_playing && Date.now() - new Date(riga.updated_at).getTime() < LIVE_MS);
+    }
+
+    // ---------- caricamento ----------
+    async function caricaAmici() {
+      if (!currentUser) return;
+      const me = currentUser.id;
+
+      const { data: rel, error } = await supabase
+        .from('friendships')
+        .select('id, requester, addressee, status');
+
+      if (error) {
+        console.error('Errore amici:', error);
+        if (friendsList) {
+          friendsList.replaceChildren(
+            elemento('p', 'songs-empty', 'Non riesco a caricare gli amici. Hai eseguito lo script supabase_amici.sql su Supabase?')
+          );
+        }
+        return;
+      }
+
+      const altri = [...new Set((rel || []).map((r) => (r.requester === me ? r.addressee : r.requester)))];
+      const profili = new Map();
+      if (altri.length) {
+        const { data } = await supabase.from('profiles').select('id, username, avatar_url').in('id', altri);
+        (data || []).forEach((p) => profili.set(p.id, p));
+      }
+
+      const nuovo = { amici: [], ricevute: [], inviate: [] };
+      (rel || []).forEach((r) => {
+        const idAltro = r.requester === me ? r.addressee : r.requester;
+        const profilo = profili.get(idAltro) || { id: idAltro, username: 'Utente', avatar_url: null };
+        const voce = { relId: r.id, id: idAltro, profilo };
+        if (r.status === 'accepted') nuovo.amici.push(voce);
+        else if (r.addressee === me) nuovo.ricevute.push(voce);
+        else nuovo.inviate.push(voce);
+      });
+      amici = nuovo;
+
+      ascoltoAmici = new Map();
+      const idAmici = nuovo.amici.map((a) => a.id);
+      if (idAmici.length) {
+        const { data } = await supabase.from('listening').select('*').in('user_id', idAmici);
+        (data || []).forEach((riga) => ascoltoAmici.set(riga.user_id, riga));
+      }
+
+      renderAmici();
+    }
+
+    // ---------- disegno ----------
+    function creaAvatar(profilo) {
+      const img = elemento('img', 'friend-avatar');
+      img.alt = '';
+      img.src = (profilo && profilo.avatar_url) || AVATAR_DEFAULT;
+      img.addEventListener('error', () => {
+        if (!img.src.endsWith(AVATAR_DEFAULT)) img.src = AVATAR_DEFAULT;
+      });
+      return img;
+    }
+
+    function creaBottone(testo, classe, onClick) {
+      const b = elemento('button', `friend-btn ${classe}`.trim(), testo);
+      b.type = 'button';
+      b.addEventListener('click', onClick);
+      return b;
+    }
+
+    function rigaAmico(a) {
+      const riga = ascoltoAmici.get(a.id);
+      const live = eInAscolto(riga);
+      const row = elemento('div', `friend-row${live ? ' live' : ''}`);
+      row.appendChild(creaAvatar(a.profilo));
+
+      const info = elemento('div', 'friend-info');
+      info.appendChild(elemento('span', 'friend-name', a.profilo.username || 'Utente'));
+
+      let stato;
+      if (riga && riga.title) {
+        const brano = riga.artist ? `${riga.title} – ${riga.artist}` : riga.title;
+        stato = live ? brano : `Ultimo ascolto: ${brano} · ${tempoFa(riga.updated_at)}`;
+      } else {
+        stato = 'Ancora nessun ascolto';
+      }
+      info.appendChild(elemento('span', 'friend-status', stato));
+      row.appendChild(info);
+
+      if (live) {
+        const bars = elemento('span', 'live-bars');
+        bars.setAttribute('aria-label', 'In ascolto adesso');
+        bars.append(elemento('i'), elemento('i'), elemento('i'));
+        row.appendChild(bars);
+      }
+
+      const azioni = elemento('div', 'friend-actions');
+      azioni.appendChild(creaBottone('Rimuovi', 'remove', () => rimuoviAmico(a)));
+      row.appendChild(azioni);
+      return row;
+    }
+
+    function rigaRicevuta(r) {
+      const row = elemento('div', 'friend-row');
+      row.appendChild(creaAvatar(r.profilo));
+      const info = elemento('div', 'friend-info');
+      info.appendChild(elemento('span', 'friend-name', r.profilo.username || 'Utente'));
+      info.appendChild(elemento('span', 'friend-status', 'Vuole essere tuo amico'));
+      row.appendChild(info);
+      const azioni = elemento('div', 'friend-actions');
+      azioni.appendChild(creaBottone('Accetta', 'primary', () => rispondiRichiesta(r.relId, true)));
+      azioni.appendChild(creaBottone('Rifiuta', '', () => rispondiRichiesta(r.relId, false)));
+      row.appendChild(azioni);
+      return row;
+    }
+
+    function rigaInviata(r) {
+      const row = elemento('div', 'friend-row');
+      row.appendChild(creaAvatar(r.profilo));
+      const info = elemento('div', 'friend-info');
+      info.appendChild(elemento('span', 'friend-name', r.profilo.username || 'Utente'));
+      info.appendChild(elemento('span', 'friend-status', 'Richiesta inviata'));
+      row.appendChild(info);
+      const azioni = elemento('div', 'friend-actions');
+      azioni.appendChild(creaBottone('Annulla', '', () => rispondiRichiesta(r.relId, false)));
+      row.appendChild(azioni);
+      return row;
+    }
+
+    function renderAmici() {
+      const n = amici.amici.length;
+      if (friendsCount) friendsCount.textContent = n === 1 ? '1 amico' : `${n} amici`;
+      if (friendsBadge) friendsBadge.hidden = amici.ricevute.length === 0;
+      if (!friendsList) return;
+
+      const frag = document.createDocumentFragment();
+      const sezione = (titolo, voci, crea) => {
+        if (!voci.length) return;
+        frag.appendChild(elemento('div', 'friends-section-title', titolo));
+        voci.forEach((v) => frag.appendChild(crea(v)));
+      };
+
+      // chi sta ascoltando in cima, poi chi ha ascoltato più di recente
+      const ordinati = [...amici.amici].sort((x, y) => {
+        const rx = ascoltoAmici.get(x.id);
+        const ry = ascoltoAmici.get(y.id);
+        const lx = eInAscolto(rx) ? 1 : 0;
+        const ly = eInAscolto(ry) ? 1 : 0;
+        if (lx !== ly) return ly - lx;
+        const tx = rx ? new Date(rx.updated_at).getTime() : 0;
+        const ty = ry ? new Date(ry.updated_at).getTime() : 0;
+        if (tx !== ty) return ty - tx;
+        return (x.profilo.username || '').localeCompare(y.profilo.username || '');
+      });
+
+      sezione('Richieste ricevute', amici.ricevute, rigaRicevuta);
+      sezione('Amici', ordinati, rigaAmico);
+      sezione('Richieste inviate', amici.inviate, rigaInviata);
+
+      if (!frag.childNodes.length) {
+        frag.appendChild(
+          elemento('p', 'songs-empty', 'Non hai ancora amici. Scrivi qui sopra il nome utente di un amico per mandargli una richiesta.')
+        );
+      }
+      friendsList.replaceChildren(frag);
+    }
+
+    // ---------- azioni ----------
+    async function aggiungiAmico() {
+      const nome = friendAddInput ? friendAddInput.value.trim() : '';
+      if (!nome || !currentUser) return;
+      messaggioAmici('');
+      friendAddBtn.disabled = true;
+
+      try {
+        const { data: trovati, error } = await supabase
+          .from('profiles')
+          .select('id, username, avatar_url')
+          .ilike('username', nome.replace(/[\\%_]/g, '\\$&'))
+          .limit(2);
+        if (error) throw error;
+
+        if (!trovati || trovati.length === 0) {
+          messaggioAmici(`Nessun utente chiamato "${nome}".`, 'error');
+          return;
+        }
+        if (trovati.length > 1) {
+          messaggioAmici('Ci sono più utenti con questo nome. Chiedi all\'amico di cambiarlo dal suo profilo.', 'error');
+          return;
+        }
+
+        const utente = trovati[0];
+        if (utente.id === currentUser.id) {
+          messaggioAmici('Questo sei tu!', 'error');
+          return;
+        }
+        if (amici.amici.some((a) => a.id === utente.id)) {
+          messaggioAmici(`${utente.username} è già tuo amico.`, 'error');
+          return;
+        }
+        if (amici.inviate.some((a) => a.id === utente.id)) {
+          messaggioAmici(`Hai già mandato una richiesta a ${utente.username}.`, 'error');
+          return;
+        }
+
+        // ti aveva già scritto lui: basta accettare
+        const ricevuta = amici.ricevute.find((a) => a.id === utente.id);
+        if (ricevuta) {
+          await rispondiRichiesta(ricevuta.relId, true);
+          friendAddInput.value = '';
+          messaggioAmici(`Ora tu e ${utente.username} siete amici.`, 'ok');
+          return;
+        }
+
+        const { error: errIns } = await supabase
+          .from('friendships')
+          .insert([{ requester: currentUser.id, addressee: utente.id, status: 'pending' }]);
+        if (errIns) throw errIns;
+
+        friendAddInput.value = '';
+        messaggioAmici(`Richiesta inviata a ${utente.username}.`, 'ok');
+        await caricaAmici();
+      } catch (err) {
+        messaggioAmici(err && err.message ? err.message : 'Qualcosa è andato storto.', 'error');
+      } finally {
+        friendAddBtn.disabled = false;
+      }
+    }
+
+    async function rispondiRichiesta(relId, accetta) {
+      const q = accetta
+        ? supabase.from('friendships').update({ status: 'accepted' }).eq('id', relId)
+        : supabase.from('friendships').delete().eq('id', relId);
+      const { error } = await q;
+      if (error) await mostraMessaggio('Errore', error.message);
+      await caricaAmici();
+    }
+
+    async function rimuoviAmico(a) {
+      const ok = await chiediConferma({
+        titolo: 'Rimuovere dagli amici?',
+        testo: `Tu e ${a.profilo.username || 'questo utente'} non vedrete più cosa ascoltate.`,
+        conferma: 'Rimuovi',
+        pericolo: true
+      });
+      if (!ok) return;
+      const { error } = await supabase.from('friendships').delete().eq('id', a.relId);
+      if (error) await mostraMessaggio('Errore', error.message);
+      await caricaAmici();
+    }
+
+    if (friendAddBtn) friendAddBtn.addEventListener('click', aggiungiAmico);
+    if (friendAddInput) {
+      friendAddInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') aggiungiAmico();
+      });
+    }
+
+    function apriVistaAmici() {
+      caricaAmici();
+    }
+
+    // ---------- il mio ascolto ----------
+    function leggiBranoCorrente() {
+      const t = document.getElementById('vp-title');
+      const a = document.getElementById('vp-artist');
+      const titolo = t ? t.textContent.trim() : '';
+      if (!titolo || titolo === 'Nessuna canzone') return null;
+      let artista = a ? a.textContent.trim() : '';
+      if (artista === 'GitHub Storage' || artista === 'Cloud Storage') artista = '';
+      return { title: titolo, artist: artista };
+    }
+
+    async function pubblicaAscolto() {
+      if (!currentUser || !condividi) return;
+      const brano = leggiBranoCorrente();
+      if (!brano) return;
+      const suona = !audioElement.paused && !audioElement.ended;
+      const { error } = await supabase
+        .from('listening')
+        .upsert(
+          { user_id: currentUser.id, title: brano.title, artist: brano.artist, is_playing: suona },
+          { onConflict: 'user_id' }
+        );
+      if (error) console.warn('Ascolto non condiviso:', error.message);
+    }
+
+    function pianificaPubblicazione() {
+      clearTimeout(timerPubblica);
+      timerPubblica = setTimeout(pubblicaAscolto, 800);
+    }
+
+    async function segnaOffline() {
+      clearTimeout(timerPubblica);
+      if (!currentUser) return;
+      await supabase.from('listening').update({ is_playing: false }).eq('user_id', currentUser.id);
+    }
+
+    ['playing', 'pause', 'ended'].forEach((ev) => audioElement.addEventListener(ev, pianificaPubblicazione));
+
+    if (shareToggle) {
+      shareToggle.addEventListener('change', async () => {
+        condividi = shareToggle.checked;
+        try { localStorage.setItem(SHARE_KEY, condividi ? 'on' : 'off'); } catch (_) { /* ignora */ }
+        if (!currentUser) return;
+        if (condividi) {
+          pubblicaAscolto();
+        } else {
+          clearTimeout(timerPubblica);
+          await supabase.from('listening').delete().eq('user_id', currentUser.id);
+        }
+      });
+    }
+
+    // ---------- tempo reale ----------
+    function iniziaAmici() {
+      if (!currentUser || amiciUtenteId === currentUser.id) return;
+      fermaAmici();
+      amiciUtenteId = currentUser.id;
+      caricaAmici();
+
+      canaleAmici = supabase
+        .channel(`amici-${currentUser.id}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () => caricaAmici())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'listening' }, (payload) => {
+          const nuova = payload.new && payload.new.user_id ? payload.new : null;
+          if (nuova && amici.amici.some((a) => a.id === nuova.user_id)) {
+            ascoltoAmici.set(nuova.user_id, nuova);
+            renderAmici();
+          } else if (payload.eventType === 'DELETE' && payload.old && payload.old.user_id) {
+            ascoltoAmici.delete(payload.old.user_id);
+            renderAmici();
+          }
+        })
+        .subscribe();
+
+      // ridisegna ogni tanto: chi smette di dare segnali smette di risultare "in ascolto"
+      timerRenderAmici = setInterval(() => {
+        if (currentView === 'friends') renderAmici();
+      }, 30000);
+
+      timerBattito = setInterval(() => {
+        if (!audioElement.paused) pubblicaAscolto();
+      }, BATTITO_MS);
+    }
+
+    function fermaAmici() {
+      clearInterval(timerRenderAmici);
+      clearInterval(timerBattito);
+      clearTimeout(timerPubblica);
+      timerRenderAmici = timerBattito = null;
+      if (canaleAmici) {
+        supabase.removeChannel(canaleAmici);
+        canaleAmici = null;
+      }
+      amiciUtenteId = null;
+      amici = { amici: [], ricevute: [], inviate: [] };
+      ascoltoAmici = new Map();
+      if (friendsBadge) friendsBadge.hidden = true;
+      renderAmici();
+    }
 
     controllaSessione();
   }
