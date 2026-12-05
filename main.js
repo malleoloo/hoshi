@@ -70,6 +70,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let playlistSongs = [];
     let currentSongIndex = 0;
     let urlInRiproduzione = null; // audio_url del brano attualmente caricato nel player
+    let listaVisualizzata = [];   // canzoni della playlist selezionata (quelle mostrate nella lista)
+    let idPlaylistCoda = null;    // playlist da cui arriva la coda di riproduzione (playlistSongs)
     let richiestaCanzoni = 0;     // evita che una risposta vecchia sovrascriva quella nuova
 
     const authScreen = document.getElementById('auth-screen');
@@ -97,17 +99,33 @@ document.addEventListener('DOMContentLoaded', () => {
     const ctxDelete = document.getElementById('ctx-delete');
 
     // Elementi Player a vinile
-    const vinylPlayer = document.getElementById('vinyl-player');
-    const vinylEl = document.getElementById('vp-vinyl');
-    const playPauseBtn = document.getElementById('vp-play');
-    const trackNameEl = document.getElementById('vp-title');
-    const artistNameEl = document.getElementById('vp-artist');
-    const timeCurrentEl = document.getElementById('vp-time-current');
+    // Il player esiste in due versioni (PC e telefono): questi aiutanti agiscono su entrambe
+    function multi(els) {
+      const m = {
+        addEventListener: (...a) => els.forEach((e) => e.addEventListener(...a)),
+        setAttribute: (k, v) => els.forEach((e) => e.setAttribute(k, v)),
+        classList: { toggle: (c, f) => els.forEach((e) => e.classList.toggle(c, f)) },
+        dataset: new Proxy({}, { set: (_, k, v) => { els.forEach((e) => { e.dataset[k] = v; }); return true; } }),
+        style: new Proxy({}, { set: (_, k, v) => { els.forEach((e) => { e.style[k] = v; }); return true; } })
+      };
+      Object.defineProperty(m, 'textContent', { set: (v) => els.forEach((e) => { e.textContent = v; }) });
+      return m;
+    }
+    const dup = (id) => ['vp-', 'mp-'].map((p) => document.getElementById(p + id)).filter(Boolean);
+
+    const vinylPlayer = multi([...document.querySelectorAll('#vinyl-player, #mobile-player')]);
+    const vinylEl = multi(dup('vinyl'));
+    const playPauseBtn = multi(dup('play'));
+    const trackNameEl = multi(dup('title'));
+    const artistNameEl = multi(dup('artist'));
+    const timeCurrentEl = multi(dup('time-current'));
+    const nextBtn = multi(dup('next'));
+    const prevBtn = multi(dup('prev'));
+    const shuffleBtn = multi(dup('shuffle'));
+    const repeatBtn = multi(dup('repeat'));
+
+    // PC: barra lineare + durata totale + volume
     const timeRemainingEl = document.getElementById('vp-time-remaining');
-    const nextBtn = document.getElementById('vp-next');
-    const prevBtn = document.getElementById('vp-prev');
-    const shuffleBtn = document.getElementById('vp-shuffle');
-    const repeatBtn = document.getElementById('vp-repeat');
     const arcFill = document.getElementById('vp-fill');
     const arcThumb = document.getElementById('vp-thumb');
     const arcHit = document.getElementById('vp-hit');
@@ -115,7 +133,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const volThumb = document.getElementById('vp-vol-thumb');
     const volHit = document.getElementById('vp-vol-hit');
 
-    // Barra di ricerca globale e risultati
+    // Telefono: arco attorno al vinile + tempo che manca
+    const timeRemainingElM = document.getElementById('mp-time-remaining');
+    const arcSvgM = document.getElementById('mp-arc');
+    const arcFillM = document.getElementById('mp-fill');
+    const arcThumbM = document.getElementById('mp-thumb');
+    const arcHitM = document.getElementById('mp-hit');
+    const ARC = { cx: 180, cy: 165, r: 160 };
+
+    // Curva del volume: la posizione dello slider viene elevata a questa potenza.
+    // 2 = quadratica (fine barra = 100%, la parte bassa sale piano). Più è alta, più è graduale.
+    const CURVA_VOLUME = 2;
+
     const searchInput = document.getElementById('search-input');
     const searchResultsEl = document.getElementById('search-results');
 
@@ -616,6 +645,25 @@ const added = risposta.added;
       );
     }
 
+    // C'è un brano "attivo" nel player? (in riproduzione, o in pausa a metà)
+    function branoInCorso() {
+      return !!urlInRiproduzione && (!audioElement.paused || isPlaying || audioElement.currentTime > 0.5);
+    }
+
+    // Allinea la coda di riproduzione alla lista visualizzata senza toccare il brano in corso
+    function sincronizzaCoda() {
+      const corrente = playlistSongs[currentSongIndex];
+      playlistSongs = listaVisualizzata.slice();
+      let idx = playlistSongs.findIndex((s) => s.audio_url === urlInRiproduzione);
+      if (idx < 0 && corrente && branoInCorso()) {
+        // brano tolto dalla playlist mentre suona: resta in coda finché non finisce
+        idx = Math.min(currentSongIndex, playlistSongs.length);
+        playlistSongs.splice(idx, 0, corrente);
+      }
+      currentSongIndex = Math.max(0, idx);
+      ricostruisciOrdine();
+    }
+
     async function caricaCanzoniPlaylist(playlistId) {
       const mia = ++richiestaCanzoni;
 
@@ -628,13 +676,24 @@ const added = risposta.added;
 
       if (error) {
         console.error('Errore nel caricamento delle canzoni:', error);
-        playlistSongs = [];
+        listaVisualizzata = [];
       } else {
-        playlistSongs = ordinaBrani(songs);
+        listaVisualizzata = ordinaBrani(songs);
       }
+      renderListaCanzoni();
+
+      // Se c'è un brano in riproduzione resta quello, anche cambiando playlist
+      if (branoInCorso()) {
+        if (idPlaylistCoda === playlistId) sincronizzaCoda();
+        evidenziaBranoCorrente();
+        return;
+      }
+
+      // Nessun brano attivo: prepara il primo della playlist scelta
+      playlistSongs = listaVisualizzata.slice();
+      idPlaylistCoda = playlistId;
       currentSongIndex = 0;
       ricostruisciOrdine();
-      renderListaCanzoni();
 
       if (playlistSongs.length > 0) {
         caricaTraccia(0);
@@ -649,7 +708,7 @@ const added = risposta.added;
       }
     }
 
-    // Ricarica la lista (es. dopo aver aggiunto un brano) SENZA interrompere la riproduzione
+    // Ricarica la lista (dopo aver aggiunto o tolto un brano) SENZA interrompere la riproduzione
     async function aggiornaListaCanzoni(playlistId) {
       const mia = ++richiestaCanzoni;
 
@@ -663,16 +722,16 @@ const added = risposta.added;
         return;
       }
 
-      const eraVuota = playlistSongs.length === 0;
-      playlistSongs = ordinaBrani(songs);
-
-      const idx = playlistSongs.findIndex((s) => s.audio_url === urlInRiproduzione);
-      currentSongIndex = idx >= 0 ? idx : 0;
-      ricostruisciOrdine();
+      listaVisualizzata = ordinaBrani(songs);
       renderListaCanzoni();
 
-      // se la playlist era vuota, prepara subito il primo brano nel player
-      if (eraVuota && playlistSongs.length > 0) caricaTraccia(0);
+      if (idPlaylistCoda === playlistId) {
+        const eraVuota = playlistSongs.length === 0;
+        sincronizzaCoda();
+        // se la playlist era vuota, prepara subito il primo brano nel player
+        if (eraVuota && playlistSongs.length > 0 && !branoInCorso()) caricaTraccia(0);
+        else evidenziaBranoCorrente();
+      }
     }
 
     // =====================================================
@@ -682,7 +741,7 @@ const added = risposta.added;
       if (!songsList) return;
 
       const pl = playlistsData[selectedIndex];
-      const n = playlistSongs.length;
+      const n = listaVisualizzata.length;
 
       if (songsTitle) songsTitle.textContent = pl ? pl.name : 'Brani';
       if (songsCount) songsCount.textContent = pl ? `${n} ${n === 1 ? 'brano' : 'brani'}` : '';
@@ -698,7 +757,7 @@ const added = risposta.added;
         return;
       }
 
-      playlistSongs.forEach((song, i) => {
+      listaVisualizzata.forEach((song, i) => {
         const row = document.createElement('div');
         row.className = 'song-row';
         row.dataset.index = String(i);
@@ -728,6 +787,11 @@ const added = risposta.added;
         row.appendChild(num);
         row.appendChild(info);
         row.addEventListener('click', () => riproduciDaLista(i));
+        row.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          branoMenu = song;
+          apriMenuBrano(e.clientX, e.clientY);
+        });
         songsList.appendChild(row);
       });
 
@@ -739,7 +803,7 @@ const added = risposta.added;
       let rigaCorrente = null;
 
       songsList.querySelectorAll('.song-row').forEach((row) => {
-        const song = playlistSongs[Number(row.dataset.index)];
+        const song = listaVisualizzata[Number(row.dataset.index)];
         const attiva = !!song && !!urlInRiproduzione && song.audio_url === urlInRiproduzione;
         row.classList.toggle('current', attiva);
         if (attiva) rigaCorrente = row;
@@ -758,9 +822,17 @@ const added = risposta.added;
     }
 
     function riproduciDaLista(index) {
-      if (!playlistSongs[index]) return;
+      const song = listaVisualizzata[index];
+      if (!song) return;
+      const pl = playlistsData[selectedIndex];
+
+      // la coda diventa la playlist da cui ho scelto il brano
+      playlistSongs = listaVisualizzata.slice();
+      idPlaylistCoda = pl ? pl.id : null;
+      currentSongIndex = index;
+      ricostruisciOrdine();
+
       isPlaying = true;
-      posizione = Math.max(0, ordine.indexOf(index));
       caricaTraccia(index);
       if (isMobile()) chiudiListaCanzoni();
     }
@@ -943,10 +1015,22 @@ const added = risposta.added;
 
     function aggiornaProgresso(p, corrente = 0, durata = 0) {
       p = clamp01(p || 0);
+      // PC
       if (arcFill) arcFill.style.width = `${p * 100}%`;
       if (arcThumb) arcThumb.style.left = `${p * 100}%`;
-      if (timeCurrentEl) timeCurrentEl.textContent = formatoTempo(corrente);
       if (timeRemainingEl) timeRemainingEl.textContent = formatoTempo(Math.max(0, durata));
+      // telefono
+      if (arcFillM) {
+        arcFillM.style.strokeDasharray = `${p * 100} 200`;
+        arcFillM.style.visibility = p <= 0.001 ? 'hidden' : 'visible';
+      }
+      if (arcThumbM) {
+        const th = Math.PI * (1 - p);
+        arcThumbM.setAttribute('cx', (ARC.cx + ARC.r * Math.cos(th)).toFixed(2));
+        arcThumbM.setAttribute('cy', (ARC.cy - ARC.r * Math.sin(th)).toFixed(2));
+      }
+      if (timeRemainingElM) timeRemainingElM.textContent = '-' + formatoTempo(Math.max(0, durata - corrente));
+      timeCurrentEl.textContent = formatoTempo(corrente);
     }
 
     const scrub = { attivo: false, eraInRiproduzione: false, targetSec: 0, visPos: 0 };
@@ -1104,9 +1188,18 @@ const added = risposta.added;
       aggiornaUIRiproduzione();
     });
 
-    // posizione (0..1) del puntatore lungo la barra su cui è stato premuto (durata o volume)
+    // posizione (0..1) del puntatore: lungo la barra (PC) o lungo l'arco (telefono)
     function progressoDaEvento(e) {
       const el = e.currentTarget || arcHit;
+      if (arcHitM && el === arcHitM && arcSvgM) {
+        const r = arcSvgM.getBoundingClientRect();
+        const k = r.width / 360;
+        const x = (e.clientX - r.left) / k - ARC.cx;
+        const y = (e.clientY - r.top) / k - ARC.cy;
+        let th = Math.atan2(-y, x);
+        if (th < 0) th = x < 0 ? Math.PI : 0;
+        return 1 - th / Math.PI;
+      }
       const r = el.getBoundingClientRect();
       return clamp01((e.clientX - r.left) / r.width);
     }
@@ -1171,29 +1264,32 @@ const added = risposta.added;
       aggiornaUIRiproduzione();
     }
 
-    if (arcHit) {
-      arcHit.addEventListener('pointerdown', (e) => {
+    [arcHit, arcHitM].forEach((hit) => {
+      if (!hit) return;
+      hit.addEventListener('pointerdown', (e) => {
         if (!iniziaScrub()) return;
-        arcHit.setPointerCapture(e.pointerId);
+        hit.setPointerCapture(e.pointerId);
         muoviScrub(e);
         e.preventDefault();
       });
-      arcHit.addEventListener('pointermove', (e) => { if (scrub.attivo) muoviScrub(e); });
-      arcHit.addEventListener('pointerup', finisciScrub);
-      arcHit.addEventListener('pointercancel', finisciScrub);
-    }
+      hit.addEventListener('pointermove', (e) => { if (scrub.attivo) muoviScrub(e); });
+      hit.addEventListener('pointerup', finisciScrub);
+      hit.addEventListener('pointercancel', finisciScrub);
+    });
 
     function aggiornaVolumeUI(v) {
       if (volFill) volFill.style.width = `${v * 100}%`;
       if (volThumb) volThumb.style.left = `${v * 100}%`;
     }
 
-    function impostaVolume(v) {
-      v = clamp01(v);
+    // pos = posizione dello slider (0..1); il volume reale segue una curva, così 100% è la fine della barra
+    function impostaVolume(pos) {
+      pos = clamp01(pos);
+      const v = Math.pow(pos, CURVA_VOLUME);
       audioElement.volume = v;
-      aggiornaVolumeUI(v);
+      aggiornaVolumeUI(pos);
       if (scratch.gain && scrub.attivo) scratch.gain.gain.value = v;
-      try { localStorage.setItem('candy-volume', String(v)); } catch (_) {}
+      try { localStorage.setItem('candy-volume-pos', String(pos)); } catch (_) {}
     }
 
     let trascinandoVol = false;
@@ -1212,8 +1308,10 @@ const added = risposta.added;
 
     let volumeIniziale = 1;
     try {
-      const salvato = parseFloat(localStorage.getItem('candy-volume'));
-      if (!isNaN(salvato)) volumeIniziale = salvato;
+      const salvatoPos = parseFloat(localStorage.getItem('candy-volume-pos'));
+      const vecchio = parseFloat(localStorage.getItem('candy-volume')); // vecchio volume lineare
+      if (!isNaN(salvatoPos)) volumeIniziale = salvatoPos;
+      else if (!isNaN(vecchio)) volumeIniziale = Math.pow(clamp01(vecchio), 1 / CURVA_VOLUME);
     } catch (_) {}
     impostaVolume(volumeIniziale);
 
@@ -1258,7 +1356,7 @@ const added = risposta.added;
       if (playlistsData.length === 0) {
         playlistsColumn.style.height = '72px';
         playlistsColumn.innerHTML = `<div class="stack-empty">Nessuna playlist</div>`;
-        playlistSongs = [];
+        listaVisualizzata = [];
         renderListaCanzoni();
         return;
       }
@@ -1344,6 +1442,7 @@ const added = risposta.added;
 
     function apriMenuContestuale(x, y) {
       if (!contextMenu) return;
+      if (songMenu) songMenu.classList.remove('open');
       const w = 156, h = 84;
       const left = Math.min(x, window.innerWidth - w - 8);
       const top = Math.min(y, window.innerHeight - h - 8);
@@ -1354,6 +1453,21 @@ const added = risposta.added;
 
     function chiudiMenuContestuale() {
       if (contextMenu) contextMenu.classList.remove('open');
+      if (songMenu) songMenu.classList.remove('open');
+    }
+
+    // menu del tasto destro sulle canzoni
+    const songMenu = document.getElementById('song-context-menu');
+    const ctxSongRemove = document.getElementById('ctx-song-remove');
+    let branoMenu = null;
+
+    function apriMenuBrano(x, y) {
+      if (!songMenu) return;
+      chiudiMenuContestuale();
+      const w = 200, h = 44;
+      songMenu.style.left = `${Math.min(x, window.innerWidth - w - 8)}px`;
+      songMenu.style.top = `${Math.min(y, window.innerHeight - h - 8)}px`;
+      songMenu.classList.add('open');
     }
 
     document.addEventListener('click', chiudiMenuContestuale);
@@ -1556,6 +1670,29 @@ const added = risposta.added;
 
         await supabase.auth.signOut();
         aggiornaStatoUtente(null);
+      });
+    }
+
+    if (ctxSongRemove) {
+      ctxSongRemove.addEventListener('click', async () => {
+        const brano = branoMenu;
+        const pl = playlistsData[selectedIndex];
+        if (!brano || !pl) return;
+
+        const ok = await chiediConferma({
+          titolo: 'Rimuovere la canzone?',
+          testo: `"${brano.title}" verrà tolta dalla playlist "${pl.name}".`,
+          conferma: 'Rimuovi',
+          pericolo: true
+        });
+        if (!ok) return;
+
+        const { error } = await supabase.from('songs').delete().eq('id', brano.id);
+        if (error) {
+          await mostraMessaggio('Errore durante la rimozione', error.message);
+          return;
+        }
+        await aggiornaListaCanzoni(pl.id);
       });
     }
 
