@@ -82,6 +82,35 @@
         </div>
       </div>
 
+      <!-- FINESTRA MODIFICA PROFILO -->
+      <div id="profile-modal" class="modal-overlay">
+        <div class="modal-box">
+          <h3>Il tuo profilo</h3>
+
+          <div class="field">
+            <label>Foto profilo</label>
+            <div class="cover-row">
+              <div id="profile-preview" class="cover-preview round"></div>
+              <div class="cover-side">
+                <label for="profile-image" class="cover-btn">Cambia foto</label>
+                <span id="profile-file-name">Nessun file selezionato</span>
+              </div>
+              <input type="file" id="profile-image" accept="image/*" hidden />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="profile-username">Nome utente</label>
+            <input type="text" id="profile-username" placeholder="Il tuo nome" autocomplete="off" maxlength="30" />
+          </div>
+
+          <div class="modal-actions">
+            <button id="profile-cancel" class="modal-btn">Annulla</button>
+            <button id="profile-save" class="modal-btn primary">Salva</button>
+          </div>
+        </div>
+      </div>
+
       <!-- MENU CONTESTUALE (TASTO DESTRO) -->
       <div id="custom-context-menu" class="context-menu">
         <div id="ctx-edit">Modifica</div>
@@ -108,8 +137,14 @@
         </div>
 
         <div class="top-right-group">
-          <div id="user-profile-btn" title="Clicca per uscire" style="cursor: pointer; display: flex; align-items: center;">
-            <img src="icons/profilo.png" alt="Profilo" class="avatar-img-pure" />
+          <div class="profile-wrap" id="profile-wrap">
+            <button type="button" id="user-profile-btn" class="profile-btn" title="Profilo" aria-haspopup="menu" aria-expanded="false">
+              <img src="icons/profilo.png" alt="Profilo" class="avatar-img-pure" id="user-avatar" />
+            </button>
+            <div id="profile-menu" class="profile-menu" role="menu">
+              <button type="button" role="menuitem" id="pm-profile">Profilo</button>
+              <button type="button" role="menuitem" id="pm-logout" class="danger">Esci</button>
+            </div>
           </div>
         </div>
       </header>

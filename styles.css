@@ -6,6 +6,9 @@ html, body {
   width: 100%;
   height: 100%;
   background-color: #000000;
+  margin: 0;
+  padding: 0;
+  border-radius: 0 !important;
   color: #ffffff;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -1781,4 +1784,107 @@ input {
     text-align: left;
     padding: 18px 12px;
   }
+} 
+
+/* ===================================================== */
+/* MENU PROFILO (tendina in alto a destra) + MODIFICA    */
+/* ===================================================== */
+.profile-wrap {
+  position: relative;
+  display: flex;
+}
+
+.profile-btn {
+  display: flex;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  outline: none;
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+
+.profile-btn:hover,
+.profile-btn[aria-expanded="true"],
+.profile-btn:focus-visible {
+  box-shadow: 0 0 0 2px rgba(255, 247, 171, 0.6);
+}
+
+.profile-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 600;
+  min-width: 148px;
+  padding: 4px;
+  background: #1b1b1b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-3px) scale(0.97);
+  transform-origin: top right;
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease,
+    visibility 0s linear 0.16s;
+}
+
+.profile-menu.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.profile-menu button {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 13px;
+  text-align: left;
+  color: #e6e6e6;
+  background: none;
+  border: none;
+  border-radius: 5px;
+  outline: none;
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.profile-menu button:hover,
+.profile-menu button:focus-visible {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.profile-menu button.danger {
+  color: #e5736f;
+}
+
+.profile-menu button.danger:hover,
+.profile-menu button.danger:focus-visible {
+  background: rgba(229, 115, 111, 0.12);
+}
+
+#profile-modal {
+  z-index: 10200;
+}
+
+.cover-preview.round {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+}
+
+#profile-file-name {
+  max-width: 170px;
+  font-size: 11px;
+  color: #8a8a8a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

@@ -16,7 +16,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Gestione finestra personalizzata (Tauri)
+// Gestione finestra personalizzata (Tauri)
   if (window.__TAURI__ && window.__TAURI__.window) {
     const { getCurrentWindow } = window.__TAURI__.window;
     const appWindow = getCurrentWindow();
@@ -30,14 +30,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnClose = document.getElementById('btn-close');
     if (btnClose) btnClose.addEventListener('click', () => appWindow.close());
 
-    // Dimensione minima della finestra (si può ingrandire quanto si vuole).
-    // Tienila sopra i 768px di larghezza, altrimenti compare il layout da telefono.
-    const MIN_LARGHEZZA = 900;
-    const MIN_ALTEZZA = 600;
-    const tauriDpi = window.__TAURI__.dpi || window.__TAURI__.window || {};
-    const LogicalSize = tauriDpi.LogicalSize;
+    const MIN_LARGHEZZA = 5200;
+    const MIN_ALTEZZA = 1200;
 
-    // Piano B: se il sistema non accetta il limite, rimette la finestra alla misura minima
+    // Ricerca sicura di LogicalSize
+    const tauriDpi = window.__TAURI__.dpi || window.__TAURI__.window || {};
+    const LogicalSize = tauriDpi.LogicalSize || window.__TAURI__.window?.LogicalSize;
+
+    // Piano B: se il sistema non accetta il limite nativo, forza la misura minima via resize
     let pianoBAttivo = false;
     function attivaPianoB() {
       if (pianoBAttivo || !LogicalSize) return;
@@ -53,13 +53,17 @@ document.addEventListener('DOMContentLoaded', () => {
       forza();
     }
 
-    try {
-      appWindow.setMinSize(new LogicalSize(MIN_LARGHEZZA, MIN_ALTEZZA)).catch((err) => {
-        console.warn('setMinSize non permesso (manca il permesso in capabilities?):', err);
+    if (LogicalSize) {
+      try {
+        appWindow.setMinSize(new LogicalSize(MIN_LARGHEZZA, MIN_ALTEZZA)).catch((err) => {
+          console.warn('setMinSize non permesso (manca il permesso in capabilities?):', err);
+          attivaPianoB();
+        });
+      } catch (err) {
+        console.warn('setMinSize non disponibile:', err);
         attivaPianoB();
-      });
-    } catch (err) {
-      console.warn('setMinSize non disponibile:', err);
+      }
+    } else {
       attivaPianoB();
     }
   }
@@ -615,6 +619,7 @@ const added = risposta.added;
 
     function aggiornaStatoUtente(user) {
       currentUser = user;
+      aggiornaAvatar(user);
       if (authScreen) {
         if (user) {
           authScreen.style.display = 'none';
@@ -1935,18 +1940,235 @@ const added = risposta.added;
       });
     }
 
-    const profileBtn = document.getElementById('user-profile-btn');
-    if (profileBtn) {
-      profileBtn.addEventListener('click', async () => {
-        const ok = await chiediConferma({
-          titolo: 'Uscire dall\'account?',
-          testo: 'Dovrai accedere di nuovo per ascoltare la tua musica.',
-          conferma: 'Esci'
-        });
-        if (!ok) return;
+    // =====================================================
+    // MENU PROFILO + MODIFICA PROFILO
+    // =====================================================
+    // Per la foto serve un bucket pubblico "avatars" su Supabase Storage
+    // (vedi SQL fornito a parte). Nei metadati dell'utente salviamo solo l'URL.
+    const AVATAR_BUCKET = 'avatars';
+    const AVATAR_DEFAULT = 'icons/profilo.png';
+    const AVATAR_SIZE = 256;
 
+    const profileWrap = document.getElementById('profile-wrap');
+    const profileBtn = document.getElementById('user-profile-btn');
+    const profileMenu = document.getElementById('profile-menu');
+    const pmProfile = document.getElementById('pm-profile');
+    const pmLogout = document.getElementById('pm-logout');
+    const userAvatar = document.getElementById('user-avatar');
+
+    const profileModal = document.getElementById('profile-modal');
+    const profileUsername = document.getElementById('profile-username');
+    const profileImage = document.getElementById('profile-image');
+    const profilePreview = document.getElementById('profile-preview');
+    const profileFileName = document.getElementById('profile-file-name');
+    const profileCancel = document.getElementById('profile-cancel');
+    const profileSave = document.getElementById('profile-save');
+
+    let anteprimaProfiloUrl = null;
+
+    function nomeUtente(user) {
+      const meta = user && user.user_metadata;
+      if (meta && meta.username) return meta.username;
+      return user && user.email ? user.email.split('@')[0] : '';
+    }
+
+    function aggiornaAvatar(user) {
+      if (!userAvatar) return;
+      const url = user && user.user_metadata && user.user_metadata.avatar_url;
+      userAvatar.src = url || AVATAR_DEFAULT;
+    }
+
+    if (userAvatar) {
+      userAvatar.addEventListener('error', () => {
+        if (!userAvatar.src.endsWith(AVATAR_DEFAULT)) userAvatar.src = AVATAR_DEFAULT;
+      });
+    }
+
+    function impostaAnteprimaProfilo(url) {
+      if (!profilePreview) return;
+      profilePreview.style.backgroundImage = `url("${url || AVATAR_DEFAULT}")`;
+    }
+
+    // ritaglia al centro in un quadrato e rimpicciolisce (evita upload da diversi MB)
+    function ridimensionaFoto(file, size = AVATAR_SIZE) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const lato = Math.min(img.naturalWidth, img.naturalHeight);
+          const sx = (img.naturalWidth - lato) / 2;
+          const sy = (img.naturalHeight - lato) / 2;
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = size;
+          canvas.getContext('2d').drawImage(img, sx, sy, lato, lato, 0, 0, size, size);
+          URL.revokeObjectURL(url);
+          canvas.toBlob(
+            (blob) => (blob ? resolve(blob) : reject(new Error('Immagine non valida'))),
+            'image/jpeg',
+            0.88
+          );
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error('Impossibile leggere l\'immagine'));
+        };
+        img.src = url;
+      });
+    }
+
+    // ---- tendina ----
+    function chiudiMenuProfilo() {
+      if (!profileMenu) return;
+      profileMenu.classList.remove('open');
+      if (profileBtn) profileBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    function apriMenuProfilo() {
+      if (!profileMenu) return;
+      chiudiMenuContestuale();
+      profileMenu.classList.add('open');
+      if (profileBtn) profileBtn.setAttribute('aria-expanded', 'true');
+    }
+
+    if (profileBtn) {
+      profileBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (profileMenu.classList.contains('open')) chiudiMenuProfilo();
+        else apriMenuProfilo();
+      });
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#profile-wrap')) chiudiMenuProfilo();
+    });
+
+    // ---- finestra profilo ----
+    function apriModalProfilo() {
+      if (!currentUser || !profileModal) return;
+      chiudiMenuProfilo();
+      profileUsername.value = nomeUtente(currentUser);
+      profileImage.value = '';
+      profileFileName.textContent = 'Nessun file selezionato';
+      if (anteprimaProfiloUrl) {
+        URL.revokeObjectURL(anteprimaProfiloUrl);
+        anteprimaProfiloUrl = null;
+      }
+      impostaAnteprimaProfilo(currentUser.user_metadata && currentUser.user_metadata.avatar_url);
+      profileSave.disabled = false;
+      profileSave.textContent = 'Salva';
+      profileModal.classList.add('open');
+      setTimeout(() => profileUsername.focus(), 60);
+    }
+
+    function chiudiModalProfilo() {
+      if (profileModal) profileModal.classList.remove('open');
+    }
+
+    if (pmProfile) pmProfile.addEventListener('click', apriModalProfilo);
+
+    if (pmLogout) {
+      pmLogout.addEventListener('click', async () => {
+        chiudiMenuProfilo();
         await supabase.auth.signOut();
         aggiornaStatoUtente(null);
+      });
+    }
+
+    if (profileImage) {
+      profileImage.addEventListener('change', () => {
+        const file = profileImage.files && profileImage.files[0];
+        if (anteprimaProfiloUrl) {
+          URL.revokeObjectURL(anteprimaProfiloUrl);
+          anteprimaProfiloUrl = null;
+        }
+        if (file) {
+          profileFileName.textContent = file.name;
+          anteprimaProfiloUrl = URL.createObjectURL(file);
+          impostaAnteprimaProfilo(anteprimaProfiloUrl);
+        } else {
+          profileFileName.textContent = 'Nessun file selezionato';
+          impostaAnteprimaProfilo(currentUser && currentUser.user_metadata && currentUser.user_metadata.avatar_url);
+        }
+      });
+    }
+
+    if (profileCancel) profileCancel.addEventListener('click', chiudiModalProfilo);
+
+    if (profileModal) {
+      profileModal.addEventListener('click', (e) => {
+        if (e.target === profileModal) chiudiModalProfilo();
+      });
+    }
+
+    if (profileUsername) {
+      profileUsername.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && profileSave) profileSave.click();
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        chiudiMenuProfilo();
+        chiudiModalProfilo();
+      }
+    });
+
+    if (profileSave) {
+      profileSave.addEventListener('click', async () => {
+        if (!currentUser) return;
+        const nome = profileUsername.value.trim();
+        if (!nome) {
+          await mostraMessaggio('Nome utente mancante', 'Scrivi il nome che vuoi usare.');
+          return;
+        }
+
+        profileSave.disabled = true;
+        profileSave.textContent = 'Salvataggio...';
+
+        const datiNuovi = { username: nome };
+        let errore = null;
+
+        const file = profileImage.files && profileImage.files[0];
+        if (file) {
+          try {
+            const blob = await ridimensionaFoto(file);
+            const percorso = `${currentUser.id}/avatar.jpg`;
+            const { error: upErr } = await supabase.storage
+              .from(AVATAR_BUCKET)
+              .upload(percorso, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' });
+            if (upErr) throw upErr;
+            const { data: pub } = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(percorso);
+            // il parametro v= forza il browser a ricaricare la nuova foto
+            datiNuovi.avatar_url = `${pub.publicUrl}?v=${Date.now()}`;
+          } catch (err) {
+            const msg = err && err.message ? err.message : 'Errore sconosciuto';
+            errore = {
+              titolo: 'Foto non salvata',
+              testo: /bucket not found/i.test(msg)
+                ? 'Su Supabase manca il bucket "avatars". Crealo (pubblico) e riprova.'
+                : msg
+            };
+          }
+        }
+
+        if (!errore) {
+          const { data, error } = await supabase.auth.updateUser({ data: datiNuovi });
+          if (error) {
+            errore = { titolo: 'Profilo non salvato', testo: error.message };
+          } else {
+            currentUser = data.user;
+            aggiornaAvatar(currentUser);
+          }
+        }
+
+        profileSave.disabled = false;
+        profileSave.textContent = 'Salva';
+
+        if (errore) {
+          await mostraMessaggio(errore.titolo, errore.testo);
+          return;
+        }
+        chiudiModalProfilo();
       });
     }
 
