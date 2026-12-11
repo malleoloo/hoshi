@@ -373,8 +373,11 @@ const added = risposta.added;
       try { return new URL(u, location.href).href; } catch (e) { return ''; }
     }
 
+    let ultimoMS = null; // ultimo brano mostrato, per riapplicarlo quando serve
+
     function aggiornaMediaSession(song, artista) {
       if (!haMediaSession || !song) return;
+      ultimoMS = { song, artista };
       // copertina: quella della playlist da cui sta suonando, altrimenti l'icona dell'app
       const pl = playlistsData.find((p) => p.id === idPlaylistCoda);
       const cover = pl && pl.image_url ? urlAssoluto(pl.image_url) : urlAssoluto('icons/app-icon.png');
@@ -401,7 +404,11 @@ const added = risposta.added;
       } catch (e) { /* ignora */ }
     }
 
-    if (haMediaSession) {
+    // iOS: dichiara che questa pagina è una riproduzione "media" (comandi sul blocco schermo)
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* non supportato */ }
+
+    function registraAzioniMediaSession() {
+      if (!haMediaSession) return;
       const ms = navigator.mediaSession;
       const imposta = (azione, fn) => { try { ms.setActionHandler(azione, fn); } catch (e) { /* azione non supportata */ } };
 
@@ -426,14 +433,42 @@ const added = risposta.added;
         audioElement.currentTime = d.seekTime;
         aggiornaPosizioneMediaSession();
       });
+    }
+
+    // Riapplica tutto (comandi + titolo + posizione). Serve perché dopo il primo avvio
+    // il telefono può "perdere" i comandi (es. quando si attiva il motore audio dello scratch).
+    function riapplicaMediaSession() {
+      if (!haMediaSession) return;
+      registraAzioniMediaSession();
+      if (ultimoMS) aggiornaMediaSession(ultimoMS.song, ultimoMS.artista);
+      navigator.mediaSession.playbackState = audioElement.paused ? 'paused' : 'playing';
+      aggiornaPosizioneMediaSession();
+    }
+
+    if (haMediaSession) {
+      const ms = navigator.mediaSession;
+      registraAzioniMediaSession();
 
       audioElement.addEventListener('play', () => { ms.playbackState = 'playing'; });
-      audioElement.addEventListener('playing', () => { ms.playbackState = 'playing'; });
+      audioElement.addEventListener('playing', () => {
+        ms.playbackState = 'playing';
+        riapplicaMediaSession();
+        // di nuovo dopo che lo scratch ha creato il suo AudioContext (parte ~1,2 s dopo)
+        setTimeout(() => { if (!audioElement.paused) riapplicaMediaSession(); }, 1800);
+        setTimeout(() => { if (!audioElement.paused) riapplicaMediaSession(); }, 4000);
+      });
       audioElement.addEventListener('pause', () => { ms.playbackState = 'paused'; });
       audioElement.addEventListener('emptied', () => { ms.playbackState = 'none'; });
       audioElement.addEventListener('loadedmetadata', aggiornaPosizioneMediaSession);
       audioElement.addEventListener('seeked', aggiornaPosizioneMediaSession);
       audioElement.addEventListener('ratechange', aggiornaPosizioneMediaSession);
+      audioElement.addEventListener('timeupdate', () => {
+        const t = Date.now();
+        if (t - (aggiornaPosizioneMediaSession._ultimo || 0) > 5000) {
+          aggiornaPosizioneMediaSession._ultimo = t;
+          aggiornaPosizioneMediaSession();
+        }
+      });
     }
 
     // Carica e (se isPlaying) fa partire un brano. Il vecchio audio viene fermato SUBITO,
