@@ -362,6 +362,86 @@ const added = risposta.added;
       if (prossima && eProtetto(prossima)) scaricaBrano(prossima).catch(() => {});
     }
 
+    // =====================================================
+    // BLOCCO SCHERMO / NOTIFICA (Media Session)
+    // Mostra titolo + artista del brano al posto del nome del sito
+    // e abilita i tasti play/pausa/precedente/successiva.
+    // =====================================================
+    const haMediaSession = 'mediaSession' in navigator;
+
+    function urlAssoluto(u) {
+      try { return new URL(u, location.href).href; } catch (e) { return ''; }
+    }
+
+    function aggiornaMediaSession(song, artista) {
+      if (!haMediaSession || !song) return;
+      // copertina: quella della playlist da cui sta suonando, altrimenti l'icona dell'app
+      const pl = playlistsData.find((p) => p.id === idPlaylistCoda);
+      const cover = pl && pl.image_url ? urlAssoluto(pl.image_url) : urlAssoluto('icons/app-icon.png');
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: song.title || 'Candy Player',
+          artist: artista || '',
+          album: pl && pl.name ? pl.name : 'Candy Player',
+          artwork: cover ? [{ src: cover, sizes: '512x512' }] : []
+        });
+      } catch (e) { /* alcuni browser non supportano MediaMetadata */ }
+    }
+
+    function aggiornaPosizioneMediaSession() {
+      if (!haMediaSession || !navigator.mediaSession.setPositionState) return;
+      const d = audioElement.duration;
+      if (!isFinite(d) || d <= 0) return;
+      try {
+        navigator.mediaSession.setPositionState({
+          duration: d,
+          playbackRate: audioElement.playbackRate || 1,
+          position: Math.min(Math.max(audioElement.currentTime || 0, 0), d)
+        });
+      } catch (e) { /* ignora */ }
+    }
+
+    if (haMediaSession) {
+      const ms = navigator.mediaSession;
+      const imposta = (azione, fn) => { try { ms.setActionHandler(azione, fn); } catch (e) { /* azione non supportata */ } };
+
+      imposta('play', () => {
+        isPlaying = true;
+        if (caricamentoInCorso) return; // parte da sola appena il brano è scaricato
+        if (!audioElement.src && playlistSongs.length > 0) { caricaTraccia(currentSongIndex); return; }
+        const pr = audioElement.play();
+        if (pr && pr.catch) pr.catch(() => {});
+      });
+      imposta('pause', () => {
+        isPlaying = false;
+        audioElement.pause();
+      });
+      imposta('previoustrack', () => vaiIndietro(false));
+      imposta('nexttrack', () => vaiAvanti(false));
+      imposta('seekbackward', (d) => {
+        audioElement.currentTime = Math.max(0, audioElement.currentTime - ((d && d.seekOffset) || 10));
+        aggiornaPosizioneMediaSession();
+      });
+      imposta('seekforward', (d) => {
+        const dur = isFinite(audioElement.duration) ? audioElement.duration : Infinity;
+        audioElement.currentTime = Math.min(dur, audioElement.currentTime + ((d && d.seekOffset) || 10));
+        aggiornaPosizioneMediaSession();
+      });
+      imposta('seekto', (d) => {
+        if (!d || typeof d.seekTime !== 'number') return;
+        audioElement.currentTime = d.seekTime;
+        aggiornaPosizioneMediaSession();
+      });
+
+      audioElement.addEventListener('play', () => { ms.playbackState = 'playing'; });
+      audioElement.addEventListener('playing', () => { ms.playbackState = 'playing'; });
+      audioElement.addEventListener('pause', () => { ms.playbackState = 'paused'; });
+      audioElement.addEventListener('emptied', () => { ms.playbackState = 'none'; });
+      audioElement.addEventListener('loadedmetadata', aggiornaPosizioneMediaSession);
+      audioElement.addEventListener('seeked', aggiornaPosizioneMediaSession);
+      audioElement.addEventListener('ratechange', aggiornaPosizioneMediaSession);
+    }
+
     // Carica e (se isPlaying) fa partire un brano. Il vecchio audio viene fermato SUBITO,
     // così non si risente per un attimo il brano precedente mentre scarica quello nuovo.
     function avviaCaricamento(song, artistaDefault = '') {
@@ -373,7 +453,9 @@ const added = risposta.added;
       audioElement.load();
 
       if (trackNameEl) trackNameEl.textContent = song.title;
-      if (artistNameEl) artistNameEl.textContent = song.artist || (eProtetto(song) ? 'GitHub Storage' : artistaDefault);
+      const artistaMostrato = song.artist || (eProtetto(song) ? 'GitHub Storage' : artistaDefault);
+      if (artistNameEl) artistNameEl.textContent = artistaMostrato;
+      aggiornaMediaSession(song, artistaMostrato);
 
       const parti = (url) => {
         audioElement.src = url;
