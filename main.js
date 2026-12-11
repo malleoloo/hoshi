@@ -418,15 +418,9 @@ const added = risposta.added;
       });
       imposta('previoustrack', () => vaiIndietro(false));
       imposta('nexttrack', () => vaiAvanti(false));
-      imposta('seekbackward', (d) => {
-        audioElement.currentTime = Math.max(0, audioElement.currentTime - ((d && d.seekOffset) || 10));
-        aggiornaPosizioneMediaSession();
-      });
-      imposta('seekforward', (d) => {
-        const dur = isFinite(audioElement.duration) ? audioElement.duration : Infinity;
-        audioElement.currentTime = Math.min(dur, audioElement.currentTime + ((d && d.seekOffset) || 10));
-        aggiornaPosizioneMediaSession();
-      });
+      // niente tasti "-10s / +10s": così il telefono mostra precedente / successiva
+      imposta('seekbackward', null);
+      imposta('seekforward', null);
       imposta('seekto', (d) => {
         if (!d || typeof d.seekTime !== 'number') return;
         audioElement.currentTime = d.seekTime;
