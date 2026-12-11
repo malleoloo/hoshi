@@ -470,7 +470,7 @@ const added = risposta.added;
     navButtons.forEach(btn => btn.addEventListener('click', () => selezionaNav(btn)));
 
     // Telefono: scorri sulla parte centrale dello schermo (non sul disco né sulle playlist)
-    // scorri a destra -> sezione successiva (Home → Playlist → Amici) · a sinistra -> precedente
+    // scorri a sinistra -> sezione successiva (Home → Playlist → Amici) · a destra -> precedente
     (() => {
       const SOGLIA = 70;
       let x0 = 0;
@@ -494,7 +494,7 @@ const added = risposta.added;
         if (Math.abs(dx) < SOGLIA || Math.abs(dx) < Math.abs(dy) * 1.5) return;
         const ordineViste = ['home', 'playlists', 'friends'];
         const i = ordineViste.indexOf(currentView);
-        const j = i + (dx > 0 ? 1 : -1);
+        const j = i + (dx < 0 ? 1 : -1);
         if (i >= 0 && j >= 0 && j < ordineViste.length) vaiA(ordineViste[j]);
       }, { passive: true });
 
